@@ -72,23 +72,22 @@ test('finding add writes into the latest QC report, or the round it names, and t
   assert.equal((await cli(dir, ['item', 'check', 'foo'])).code, 0);
 });
 
-test('finding list shows the grouped question: each finding, the three ready commands, a recommendation, and no accepted for a Critical (AC-05 text, AC-08)', async () => {
+test('finding list shows the owner view: counts, most serious first, one line per finding, the commands once, no accepted for a Critical (AC-01, AC-02)', async () => {
   const dir = await withReviews([1, 2]);
   await addFinding(dir, 'review:1', 'Minor', 'src/a.ts:1 small');
   await addFinding(dir, 'review:2', 'Critical', 'src/b.ts:2 big');
   const r = await cli(dir, ['finding', 'list', 'foo']);
   assert.equal(r.code, 0, r.err);
-  assert.match(r.out, /finding list: foo — 2 findings, 2 without a decision\n/);
+  assert.match(r.out, /^finding list: foo — 2 findings, 2 without a decision\n/);
   assert.doesNotMatch(r.out, /Findings gate/);
-  assert.match(r.out, /QUESTION FOR THE OWNER — 2 findings have no decision\. Put them to the owner as ONE question and wait for the answer/);
-  assert.match(r.out, /#1 Minor · review Sub-unit 1 · src\/a\.ts:1 small\n/);
-  assert.match(r.out, /burhan finding decide foo 1 --fixed unit:1 --by <owner name>/);
-  assert.match(r.out, /burhan finding decide foo 1 --discovery <discovery file> --by <owner name>\n/);
-  assert.match(r.out, /burhan finding decide foo 1 --accepted "<the owner's reason>" --by <owner name>/);
-  assert.match(r.out, /#2 Critical · review Sub-unit 2 · src\/b\.ts:2 big/);
-  assert.match(r.out, /burhan finding decide foo 2 --discovery <discovery file> --by <owner name> --outside "<why this code is outside the item>"/);
-  assert.doesNotMatch(r.out, /finding decide foo 2 --accepted/);
-  assert.match(r.out, /recommendation: fix it now when it is in the files this item changed/);
+  assert.match(r.out, /2 findings need the owner's decision, most serious first \(1 Critical, 1 Minor\):\n  #2 Critical · review Sub-unit 2 · src\/b\.ts:2 big\n  #1 Minor · review Sub-unit 1 · src\/a\.ts:1 small\n/);
+  assert.match(r.out, /recommendation, Critical: fix it now; a discovery only for code this item did not change; never accepted/);
+  assert.match(r.out, /recommendation, Minor: fix it now when it is in the files this item changed/);
+  assert.doesNotMatch(r.out, /recommendation, Important/);
+  assert.match(r.out, /reply like: 1 fixed, 2 discovery, 3 accepted "<reason>" or: all recommendations/);
+  assert.match(r.out, /burhan finding decide foo --said "<the owner's words, quoted>" --by <owner name> --entry "<n> fixed unit:<N>" --entry "<n> discovery <file>" --entry "<n> accepted <reason>"/);
+  assert.match(r.out, /a Critical left to a discovery: --entry "<n> discovery <file> \| <why this code is outside the item>"/);
+  assert.doesNotMatch(r.out, /finding decide foo \d/);
   assert.match(r.out, /burhan finding discover foo --by <owner name>/);
 });
 
@@ -97,10 +96,10 @@ test('finding list with nothing open prints no question; a malformed row and a s
   const clean = await cli(dir, ['finding', 'list', 'foo']);
   assert.match(clean.out, /0 findings, 0 without a decision/);
   assert.match(clean.out, /review Sub-unit 1 \(reviews\/foo-review\.md\) has neither a findings table nor "No findings\."/);
-  assert.doesNotMatch(clean.out, /QUESTION FOR THE OWNER/);
+  assert.doesNotMatch(clean.out, /the owner's decision/);
   await cli(dir, ['finding', 'add', 'foo', '--in', 'review:1', '--none']);
   await cli(dir, ['finding', 'add', 'foo', '--in', 'review:2', '--none']);
-  assert.doesNotMatch((await cli(dir, ['finding', 'list', 'foo'])).out, /neither a findings table|QUESTION/);
+  assert.doesNotMatch((await cli(dir, ['finding', 'list', 'foo'])).out, /neither a findings table|the owner's decision/);
 });
 
 test('finding add refuses a number past 999999 (Deviation 3, Minor 5)', async () => {

@@ -31,3 +31,4 @@ build's commands with their exit codes, as the build reported them: keep them as
    Never write or edit any other file. Fill **Performed by** as `claude · <your model> · fresh subagent`.
 4. Propose a verdict. Never approve, never commit, and never edit application code. Return the
    report path, the proposed verdict and the defects found.
+5. Open your return with the counts (fixed already, open) and give each open finding one plain line, most serious first; the main agent rewrites your report for the owner (`.burhan/phases/review.md` · How the findings reach the owner).

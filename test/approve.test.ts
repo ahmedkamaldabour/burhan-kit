@@ -15,7 +15,7 @@ test('approve story writes the exact form, ticks "Story approved", and the item 
   assert.equal(storyIsApproved(read(storyFile(dir))), true);
   assert.match(read(storyFile(dir)), /\*\*Status:\*\* Approved — dev-dabour · \d{4}-\d{2}-\d{2}/);
   assert.match(gate(dir, 'Story approved'), /^- \[x\]/);
-  assert.match(r.out, /agent-run|run from the shell/);
+  assert.doesNotMatch(r.out, /agent-run|turn-end|run from the shell/);
   assert.equal((await cli(dir, ['item', 'check', 'foo'])).code, 0);
 });
 

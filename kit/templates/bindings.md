@@ -22,7 +22,8 @@ The project-specific half of the working agreement (`.burhan/WORKFLOW.md` §1). 
 | **Verification evidence** | *(commands whose output proves a change)* | `WF_EVIDENCE_REGEX` |
 | **Sensitive paths** | *(files that affect access control or visibility)* | `WF_SENSITIVE_REGEX`, `WF_SENSITIVE_NOTE` |
 | **Process skills** | burhan's own six skills, always on: `.burhan/skills/` — phases/skills.md | — |
-| **Docs / content language** | | — |
+| **Docs language** | *(the language of the item files and the project docs)* | — |
+| **Chat language** | *(the language the agent talks to the owner in; empty means the language the owner writes in)* | `WF_CHAT_LANGUAGE` |
 | **Branching rule** | *(e.g. never commit to the default branch; branch first)* | — |
 
 **Detect, don't assume.** If a binding is blank, infer it from the repo (manifests, scripts, CI

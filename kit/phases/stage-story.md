@@ -62,6 +62,16 @@ evidence behind it, read only when the human wants to.
 Ask **all open questions together, once**, as a numbered list (`Q-1`, `Q-2`, …) in the story — never
 trickle them across turns. An answer that changes scope is an intent change (phases/stage-build.md · When the intent changes mid-flight).
 
+## Owner messages
+
+Everything the agent says to the owner has one shape, in the chat language of the bindings (core §1); with that row empty, in the language the owner writes in. The kit files and the CLI output stay in English. The shape is written here and nowhere else: every other file points to this section.
+
+- **A question.** A header line first ("2 questions need you"), then each question as one numbered plain sentence with lettered options, the recommended option marked with one line of why, and what happens if the owner does not answer. About four to a message at most: more means the work is too big, so split it or settle some from the repository. End with the line "reply like: 1a 2b" and then "or: all recommendations". "All recommendations" counts only when the owner writes it, and the agent never infers it.
+- **Findings.** Counts first (fixed already, need the owner's decision), then a short table: number, the problem in one plain sentence, severity, recommendation. No commands and no file:line in the table. What the agent already fixed inside the item's scope is one confirmation, kept apart from the real choices. End with the line "reply like: 1 fixed, 2 discovery, 3 accepted" and then "or: all recommendations"; the answer is recorded as phases/review.md · How the findings reach the owner says.
+- **Reports.** Between sub-units, three to five lines. At the commit checkpoint, one plain line on what the commit holds, the file list, then (a), (b) and (c), with a recommended letter once the item is finished and proven. The final summary has four parts: done, measured, not measured, and what is wanted from the owner. A short report never hides a failure (core §6).
+- **Labels.** `Q-n`, `AC-nn`, `A1` to `A3`, class A and B, `unit:N` and `fp1:…` name things in files. The owner gets their plain meaning, never the bare label.
+- **Relay.** The main agent rewrites a subagent's report into these shapes. It never pastes the report, or the text a command printed, as its own message.
+
 ## Decomposition
 
 An item too large for one plan becomes a **parent** with **children**, each its own folder and

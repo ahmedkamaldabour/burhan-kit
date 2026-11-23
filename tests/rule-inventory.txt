@@ -294,3 +294,8 @@ R285|phases/files.md|`<slug>-already-satisfied.md`
 R286|phases/stage-story.md|## A story the code already satisfies
 R287|phases/stage-plan.md|`item close <slug> --already-satisfied
 R295|phases/enforcement.md|a turn that wrote only files under `<docs>/<id>/` of an item with no block is recorded under no item
+R296|core|E · Owner-facing output.
+R297|phases/stage-story.md|## Owner messages
+R298|hooks/core/gates.txt|TALK TO THE OWNER
+R299|phases/review.md|## How the findings reach the owner
+R300|phases/stage-finish.md|The final summary to the owner

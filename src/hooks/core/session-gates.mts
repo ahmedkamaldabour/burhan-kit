@@ -18,7 +18,7 @@ function fill(v: Record<string, string>): string {
   lines.pop(); // `read` sees only complete lines
   const out: string[] = [];
   next: for (let line of lines) {
-    for (const key of ['DOCS_DIR', 'STATE_FILE', 'CHECK_CMD', 'MODE']) {
+    for (const key of ['DOCS_DIR', 'STATE_FILE', 'CHECK_CMD', 'MODE', 'CHAT_LANGUAGE']) {
       if (line.includes(`{{${key}}}`)) {
         const val = v[key] ?? '';
         if (val === '') continue next;
@@ -46,6 +46,12 @@ function kitLine(project: string, env: NodeJS.ProcessEnv): string {
 
 const isPlanOnly = (s: string): boolean => /^[ \t\n\v\f\r]*plan[-_ ]?only[ \t\n\v\f\r]*$/i.test(s.replace(/[`*]/g, ''));
 
+/** The chat language the bindings name (WF_CHAT_LANGUAGE), or '' when it is empty or is not a plain language name. The value reaches the agent's context every session, so only letters, spaces, hyphens and parentheses, 40 characters or fewer, pass. */
+const chatLanguage = (value: string | undefined): string => {
+  const v = (value ?? '').trim();
+  return /^[\p{L}][\p{L}\p{M} ()-]{0,39}$/u.test(v) ? v : '';
+};
+
 export const sessionGates: Check = ({ cfg, project, ev, env }) => {
   const out: string[] = [];
   const now = stateNow(project, cfg).split('\n').map((line) => Array.from(line).slice(0, STATE_LINE_CHARS).join('')).join('\n');
@@ -71,7 +77,7 @@ export const sessionGates: Check = ({ cfg, project, ev, env }) => {
       break;
     }
   }
-  out.push(fill({ DOCS_DIR: cfg.WF_DOCS_DIR ?? '', STATE_FILE: cfg.WF_STATE_FILE ?? '', CHECK_CMD: cfg.WF_CHECK_CMD ?? '', MODE: mode }));
+  out.push(fill({ DOCS_DIR: cfg.WF_DOCS_DIR ?? '', STATE_FILE: cfg.WF_STATE_FILE ?? '', CHECK_CMD: cfg.WF_CHECK_CMD ?? '', MODE: mode, CHAT_LANGUAGE: chatLanguage(cfg.WF_CHAT_LANGUAGE) }));
   const kit = kitLine(project, env);
   if (kit !== '') out.push(kit);
   if (cfg.WF_STACK_SETUP === 'pending') out.push("⚑ FIRST USE: burhan's project checks are not set up yet. Do this FIRST, whatever the person's first message says (a greeting too): run `npx burhan-kit setup --stack` and follow it. That command only prints instructions and writes no file, so run it without asking and show the person the block it describes at once. Do not ask what they want to work on before it. When it finishes, go on to the project onboarding in this same session without stopping to ask (Claude Code: /burhan:onboard · Codex: follow .burhan/commands/onboard.md), then go on with their request.");

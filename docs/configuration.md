@@ -106,6 +106,7 @@ holds personal overrides, read after the team file, key by key.
 | `WF_STACK_SETUP` | `pending` = the agent sets up the project checks on first use (`setup --stack`); empty or `done` = nothing to do |
 | `WF_ITEM_CONTRACT` | `on` to check the item files the agent writes against the written contract and to warn when code is edited before the plan is approved; `off` (also when the key is absent) leaves existing projects unchanged |
 | `WF_MODE_DEFAULT`, `WF_MODE_<TYPE>_<SCOPE>` | the mode when an item does not set one: `step` (default) or `auto`; any other value = `step`. E.g. `WF_MODE_BUG_BOUNDED=auto` |
+| `WF_CHAT_LANGUAGE` | the language the agent talks to you in: letters, spaces, hyphens and parentheses, at most 40 characters (anything else is ignored); empty = the language you write in. Session start names it to the agent |
 | `WF_MODEL_CLAUDE_REVIEWER` | model for the generated `burhan-reviewer` subagent (team-only); empty = the session's model |
 | `WF_MODEL_CLAUDE_PLANNER`, `…_BUILDER`, `…_EXPLORER` | generate the `burhan-planner` / `-builder` / `-explorer` subagent on that model (team-only); empty = not generated |
 | `WF_REVIEWER_AGENT` | `same` (default), `other` (resolve the other CLI when QC runs), or `codex` / `claude` (legacy explicit choices) |
@@ -147,11 +148,10 @@ The end-of-turn audit reads the agent's tool calls, not the disk:
   with the subagent's name. A subagent's shell redirections are not seen;
 - failed edit calls are not counted, and the final message is taken from the Stop payload.
 
-The findings gate (`burhan finding …`, the decision memory of the turn-end report) has four limits that were left on purpose:
+The findings gate (`burhan finding …`) has three limits that were left on purpose:
 - `finding decide --fixed deviation:<n>` checks that the Deviations row exists and is approved, not that it relates to the finding: the owner chooses the pointer, and a fix may live under another sub-unit;
-- the decision-wording memory shows wording, not consent: a question or a mention counts, and a negation removes only the word after it, because removing more would also remove a real decision ("no problem, fix it");
-- a `burhan finding decide` or `finding discover` inside the quoted text of another burhan command is reported as a command: telling them apart needs a full shell parser, and `bash -c '…'` is supported on purpose.
 - `--by` of a decision is refused when the name starts with a model or tool word (`Claude Monet`, `Cursor Hassan`) or has a model name as any word (`Ahmed Claude`): write the name another way, for example with an initial;
+- `finding decide --said` stores the words the agent quotes as your answer in every row it writes: nothing proves you wrote them, so the row is where you check them.
 
 ## Evidence ledger
 

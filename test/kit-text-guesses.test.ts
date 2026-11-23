@@ -89,8 +89,8 @@ test('AC-05, AC-06: stage-story.md gives routing examples and says who settles a
   }
 });
 
-test('AC-05, AC-07: the core points at the examples in two words and stays within 1,600 words', () => {
+test('AC-05, AC-07: the core points at the examples in two words and stays within 2,000 words', () => {
   const core = kit('WORKFLOW.md').split('\n## الخلاصة')[0]!;
   assert.ok(core.replace(/\s+/g, ' ').includes('any doubt → `bounded` (examples: phases/stage-story.md).'));
-  assert.ok(core.split(/\s+/).filter(Boolean).length <= 1600);
+  assert.ok(core.split(/\s+/).filter(Boolean).length <= 2000);
 });

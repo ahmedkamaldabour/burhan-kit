@@ -86,7 +86,7 @@ test('deviation resolve closes an open row for the owner: approved or rejected, 
   const row = rows(dir)[0]!;
   assert.equal(row.status, 'approved');
   assert.match(row.decision, /dev-dabour · \d{4}-\d{2}-\d{2} — update the spec first/);
-  assert.match(ok.out, /agent-run|run from the shell/);
+  assert.doesNotMatch(ok.out, /agent-run|turn-end|run from the shell/);
   assert.equal((await resolve(dir, '1', '--rejected', '--by', 'dev-dabour')).code, 2); // it is not open any more
 });
 

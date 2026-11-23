@@ -23,6 +23,7 @@ Review the diff, not the author's intentions. A reader who did not write the cod
 8. Write the section with `burhan review add <slug> --kind review --unit <N> --by "<agent> · <model> · <context>"`, the context being exactly one of fresh subagent | other agent | human | same session. It writes the section header; the Checks run and Limitations lines are added by hand. When the kit command cannot run, do not write the section by hand: report the findings in the handback for the caller to record.
 9. With an open Critical or Important finding the sub-unit is not marked reviewed: fix the finding in scope, re-run the tests it touches and re-do the review as the section Re-review after findings of `.burhan/phases/review.md` says. Mark it reviewed only after the section is written and none is open. A finding outside the item's scope becomes a discovery.
 10. A RED of the spec that cannot fail on the code as it stands is a plan defect: record it as a finding for the owner, not as a fault of the builder.
+11. Lead the findings message with two counts, fixed already and need the owner's decision, then one plain line per open finding with its number, severity and your recommendation, and rewrite the subagent's report before the owner sees it (`.burhan/phases/review.md` · How the findings reach the owner).
 
 ## Shortcuts you will tell yourself
 

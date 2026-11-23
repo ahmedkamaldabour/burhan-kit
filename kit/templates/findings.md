@@ -5,6 +5,7 @@
 - **Date:** YYYY-MM-DD
 
 > Delete any section that does not apply — an absent section is never a violation.
+> **For the owner:** the conclusion, what it means and what is wanted from the owner come first, in plain words; the evidence below is for whoever wants to check (phases/stage-story.md · Owner messages).
 
 ## Evidence
 

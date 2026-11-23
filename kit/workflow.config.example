@@ -69,6 +69,12 @@ WF_ITEM_CONTRACT="on"
 # The commit checkpoint always stops. A per-route default overrides it, e.g. WF_MODE_BUG_BOUNDED=auto
 WF_MODE_DEFAULT="step"
 
+# ---- How the agent talks to you (WORKFLOW §4 · E) -------------------------------------------
+# The language of the agent's chat with the owner: letters, spaces, hyphens and parentheses, 40 characters or fewer; anything else is ignored.
+# Empty = the language the owner writes in. Session start names the language to the agent.
+#   e.g. WF_CHAT_LANGUAGE="Spanish"
+WF_CHAT_LANGUAGE=""
+
 # ---- Independent review (WORKFLOW §2 · 8) --------------------------------------------------
 # Model for the generated Claude subagent .claude/agents/burhan-reviewer.md (team-only: the file is
 # committed). Empty -> the subagent inherits the session's model. e.g. WF_MODEL_CLAUDE_REVIEWER=opus

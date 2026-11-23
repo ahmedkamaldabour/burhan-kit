@@ -24,6 +24,7 @@ Find the root cause before you fix anything. A fix on a guess hides the bug and 
 9. After three failed fixes stop. When each fix reveals a new problem elsewhere, the design is wrong rather than the hypothesis: take it to the owner before a fourth.
 10. Something you find that is outside the item's scope is a discovery to record, not a fix to make quietly.
 11. On a read-only route write evidence, findings and limitations, and change no application code.
+12. Tell the owner the result in plain words and their chat language: what was wrong, the one line of evidence, the fix, and what you did not confirm; the stack trace stays in the file.
 
 ## Shortcuts you will tell yourself
 

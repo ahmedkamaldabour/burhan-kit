@@ -21,6 +21,8 @@ criterion, and record every run — failed ones included — in `reviews/<slug>-
 
 Record any small unrequested tweak in the plan under "Out-of-scope changes".
 
+**The final summary to the owner** has four parts and fits on one screen: done (what now works, in plain words), measured (each command and its result), not measured (what was assumed or could not be run), and what is wanted from the owner (the next decision, as a numbered question when it has options). A failure is stated in the first line, never left to the last.
+
 **Escaped defects (counted by `burhan stats`).** A bug whose cause is an item that already passed QC
 names it in the bug story's **Escapes** line. An item reopened after its QC PASS gets the date and the
 reason in its plan's **Reopened after PASS** line.

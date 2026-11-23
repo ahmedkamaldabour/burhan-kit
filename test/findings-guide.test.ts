@@ -14,20 +14,19 @@ async function reviewed(): Promise<string> {
 }
 const guide = (dir: string) => cli(dir, ['guide', 'foo']);
 
-test('guide at "all sub-units reviewed" puts the open findings as ONE question with the ready commands, a recommendation, and says the owner answers (AC-05)', async () => {
+test('guide at "all sub-units reviewed" puts the open findings as the owner view once, with the one command that records the answer, and its next: line points at it (AC-04)', async () => {
   const dir = await reviewed();
   await addFinding(dir, 'review:1', 'Minor', 'src/a.ts:1 small');
   await addFinding(dir, 'review:2', 'Important', 'src/b.ts:2 medium');
   const r = await guide(dir);
   assert.equal(r.code, 0, r.err);
   assert.match(r.out, /^stage: all sub-units reviewed$/m);
-  assert.match(r.out, /^next: the findings of the reviews are not all decided \(2 open\): put them to the owner as one question \(burhan finding list foo; the owner answers, not you\), record the answers with burhan finding decide, then tick the remaining gates/m);
-  assert.match(r.out, /^QUESTION FOR THE OWNER — 2 findings have no decision\. Put them to the owner as ONE question and wait for the answer: the owner decides, you do not run the commands below for them/m);
-  assert.match(r.out, /#1 Minor · review Sub-unit 1 · src\/a\.ts:1 small/);
-  assert.match(r.out, /burhan finding decide foo 2 --fixed unit:2 --by <owner name>/);
-  assert.match(r.out, /burhan finding decide foo 2 --accepted "<the owner's reason>" --by <owner name>/);
-  assert.match(r.out, /recommendation: fix it now when it is in a change this item made/);
-  assert.equal((r.out.match(/QUESTION FOR THE OWNER/g) ?? []).length, 1);
+  assert.match(r.out, /^next: the findings of the reviews are not all decided \(2 open\): burhan finding list foo shows the question for the owner, whose answer you record with burhan finding decide, then tick the remaining gates/m);
+  assert.match(r.out, /^2 findings need the owner's decision, most serious first \(1 Important, 1 Minor\):$/m);
+  assert.match(r.out, /#2 Important · review Sub-unit 2 · src\/b\.ts:2 medium\n  #1 Minor · review Sub-unit 1 · src\/a\.ts:1 small/);
+  assert.match(r.out, /burhan finding decide foo --said "<the owner's words, quoted>" --by <owner name> --entry "<n> fixed unit:<N>"/);
+  assert.match(r.out, /recommendation, Important: fix it now when it is in a change this item made/);
+  assert.equal((r.out.match(/need the owner's decision/g) ?? []).length, 1);
   assert.match(r.out.trimEnd().split('\n').pop()!, /^full run: /);
 });
 
@@ -39,7 +38,7 @@ test('guide names a section with no table, and says nothing new once every findi
   await cli(dir, ['finding', 'decide', 'foo', '1', '--accepted', 'cosmetic', '--by', OWNER]);
   const done = await guide(dir);
   assert.match(done.out, /^next: tick the remaining gates \(burhan gate tick foo <gate>\), then burhan item finish foo$/m);
-  assert.doesNotMatch(done.out, /QUESTION FOR THE OWNER|finding/);
+  assert.doesNotMatch(done.out, /the owner's decision|finding/);
 });
 
 test('guide of a plan with no Findings gate line puts the open findings as one question like any other, and the JSON keys are the same (AC-01)', async () => {
@@ -47,7 +46,7 @@ test('guide of a plan with no Findings gate line puts the open findings as one q
   stripGateLine(dir);
   await addFinding(dir, 'review:1', 'Minor', 'src/a.ts:1 small');
   const r = await guide(dir);
-  assert.match(r.out, /QUESTION FOR THE OWNER/);
+  assert.match(r.out, /1 finding needs the owner's decision/);
   const keys = Object.keys(JSON.parse((await cli(dir, ['guide', 'foo', '--json'])).out) as object).sort();
   assert.deepEqual(keys, ['authorized', 'fullRun', 'item', 'next', 'route', 'skill', 'stage', 'why']);
 });
@@ -61,13 +60,13 @@ test('guide at "QC passed, not accepted" asks for the QC findings, and the plain
   await addFinding(dir, 'qc', 'Minor', 'src/q.ts:7 a QC finding');
   const r = await guide(dir);
   assert.match(r.out, /^stage: QC passed, not accepted$/m);
-  assert.match(r.out, /^next: the findings of the QC are not all decided \(1 open\): put them to the owner as one question \(burhan finding list foo; the owner answers, not you\), record the answers with burhan finding decide, then ask the owner to accept the QC: burhan approve qc foo --by <owner name>$/m);
+  assert.match(r.out, /^next: the findings of the QC are not all decided \(1 open\): burhan finding list foo shows the question for the owner, whose answer you record with burhan finding decide, then ask the owner to accept the QC: burhan approve qc foo --by <owner name>$/m);
   assert.match(r.out, /#1 Minor · QC · src\/q\.ts:7 a QC finding/);
-  assert.match(r.out, /burhan finding decide foo 1 --fixed unit:<N> --by <owner name>/);
+  assert.match(r.out, /--entry "<n> fixed unit:<N>"/);
   await cli(dir, ['finding', 'decide', 'foo', '1', '--accepted', 'cosmetic', '--by', OWNER]);
   const after = await guide(dir);
   assert.match(after.out, /^next: ask the owner to accept the QC: burhan approve qc foo --by <owner name>$/m);
-  assert.doesNotMatch(after.out, /QUESTION/);
+  assert.doesNotMatch(after.out, /the owner's decision/);
 });
 
 test('stageOf is pure and the hooks do not pass the count: without it the answer is the old one', () => {
@@ -95,5 +94,5 @@ test('guide --json of a gated item with an open finding is one JSON document wit
   assert.equal((await addFinding(dir, 'review:1', 'Minor', 'src/a.ts:1 a')).code, 0);
   const out = (await cli(dir, ['guide', 'foo', '--json'])).out;
   assert.doesNotThrow(() => JSON.parse(out));
-  assert.doesNotMatch(out, /QUESTION FOR THE OWNER/);
+  assert.doesNotMatch(out, /the owner's decision/);
 });

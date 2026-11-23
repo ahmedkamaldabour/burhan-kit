@@ -25,13 +25,16 @@ test('--help prints usage and exits 0; no command exits 2', async () => {
   assert.doesNotMatch(a.o.out, /never-run|neverRun|WF_FORBIDDEN|WF_SINGLE_TEST_HINT/i);
   const b = capture();
   assert.equal(await runCli([], b.io), 2);
-  assert.match(b.o.out, /usage: burhan <command>/);
+  assert.match(b.o.err, /no command given/);
+  assert.equal(b.o.out, '');
 });
 
 test('unknown command exits 2 and names it', async () => {
   const { o, io } = capture();
   assert.equal(await runCli(['frobnicate'], io), 2);
   assert.match(o.err, /unknown command: frobnicate/);
+  assert.match(o.err, /burhan --help/);
+  assert.equal(o.out, '');
 });
 
 test('the kit is found from the compiled module', () => {
@@ -45,10 +48,11 @@ test('the compiled entry point runs as a program', () => {
   assert.equal(r.stdout, JSON.parse(readFileSync(join(packageRoot(), 'package.json'), 'utf8')).version + '\n');
 });
 
-test('bare command without a terminal prints usage and exits 2; setup without one points to a terminal', async () => {
+test('bare command without a terminal prints the error and a pointer and exits 2; setup without one points to a terminal', async () => {
   const a = capture(); a.io.interactive = false;
   assert.equal(await runCli([], a.io), 2);
-  assert.match(a.o.out, /usage: burhan <command>/);
+  assert.match(a.o.err, /no command given/);
+  assert.equal(a.o.out, '');
   const b = capture(); b.io.interactive = false;
   assert.equal(await runCli(['setup', tmpdir()], b.io), 2);
   assert.match(b.o.err, /needs a terminal/);

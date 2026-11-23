@@ -94,6 +94,8 @@ Editing descriptions/comments is fine.
 
 **D · Never approve on the human's behalf** — not a story, a plan, a baseline (phases/memory.md) or a QC verdict.
 
+**E · Owner-facing output.** Questions are numbered, with lettered options, a marked recommendation and "reply like: 1a 2b"; reports are short, counts first, in the chat language (§1). The shapes: phases/stage-story.md · Owner messages.
+
 ---
 
 ## 5 · Live state file

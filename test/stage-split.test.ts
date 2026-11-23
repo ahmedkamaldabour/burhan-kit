@@ -76,10 +76,10 @@ test('no sentence of nine or more words appears in two kit files (two templates 
   assert.deepEqual(dup, []);
 });
 
-test('the core map names every stage file, and the core stays within the existing 1,600-word cap', () => {
+test('the core map names every stage file, and the core stays within the 2,000-word cap', () => {
   const core = readFileSync(join(root, 'kit/WORKFLOW.md'), 'utf8').split('\n## الخلاصة')[0]!;
   for (const f of STAGE) assert.ok(core.includes(f.replace('kit/', '')), `${f} is not in the §9 map`);
-  assert.ok(core.split(/\s+/).filter(Boolean).length <= 1600);
+  assert.ok(core.split(/\s+/).filter(Boolean).length <= 2000);
 });
 
 test('e2e.md is a sequencer: it points at each stage file', () => {

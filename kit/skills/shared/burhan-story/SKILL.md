@@ -22,6 +22,7 @@ Turn the request into a story the owner can approve in one reading. Nothing is p
 7. Write acceptance criteria that can be observed: what happens, for whom, with which data. A criterion that names a technique is a plan detail.
 8. Put the decision card first, then stop. Approval is the owner's yes followed by `burhan approve story`; no agent runs `burhan approve`, not as a test and not with any name: the owner runs it or tells you the command to run. With a combined gate (route S+P) write the story and the plan together and stop once, writing the plan and the build spec with burhan-plan open; with separate gates (an architectural item) stop after the story and write the plan after the approval.
 9. `burhan item check` reports the still-empty plan until the plan is written; that is expected at the story stage.
+10. Ask in the owner's shape (`.burhan/phases/stage-story.md` · Owner messages): a header with the count, numbered one-line questions, lettered options, the recommended option marked with why, a closing line "reply like: 1a 2b", all in the chat language of the bindings.
 
 ## Shortcuts you will tell yourself
 

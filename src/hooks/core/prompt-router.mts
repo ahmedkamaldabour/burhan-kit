@@ -3,7 +3,7 @@ import { ere } from './ere.mjs';
 import type { Check } from './lib.mjs';
 import { SKILLS } from './skill-table.mjs';
 import { skillLine, skillLineText } from './skill-line.mjs';
-import { clearStateSnapshot, rememberApprovalWord, rememberDecisionWord } from './store.mjs';
+import { clearStateSnapshot } from './store.mjs';
 import { reminderLine, undecided } from './understanding.mjs';
 
 // Arabic has no \b in grep; bound Arabic words by whitespace/ASCII punctuation instead, so that
@@ -20,13 +20,6 @@ function sedGlobal(text: string, src: string, replacement: string): string {
   return text.replace(new RegExp(src, 'g'), replacement);
 }
 
-const APPROVAL_WORDS = '(^|[^[:alnum:]_])(approve[ds]?|approval|yes|yep|ok|okay|go ahead|lgtm|agreed?)([^[:alnum:]_]|$)|موافق|وافقت|اعتمد|تمام|ماشي|أيوه|ايوه';
-/** Wording of a decision on a review finding: the approval words, and fix / accept / discovery / decide. A heuristic, as the approval one: it shows wording, not consent. */
-const DECISION_WORDS = '(^|[^[:alnum:]_])(approve[ds]?|approval|yes|yep|ok|okay|go ahead|lgtm|agreed?|fix|fixed|fixing|fixes|accept|accepted|discovery|discoveries|decide[ds]?|decision|proceed|go with|do it)([^[:alnum:]_]|$)|موافق|وافقت|اعتمد|تمام|ماشي|أيوه|ايوه|صلح|اصلح|اقبل|ديسكفري|قبول|قبلت|نعم|امشي|كمل';
-/** Arabic diacritics and the tatweel: "صلّح" is read as "صلح". */
-const TASHKEEL = /[ً-ْـ]/g;
-/** A negation and the word after it: "مش موافق" and "don't fix" are no decision. Removed before the decision words are looked for. */
-const NEGATED = '(^|[^a-z0-9_])(don.?t|do not|never|not|no)\\s+\\S+|(^|\\s)(مش|لا|ما|لن|بلاش)\\s+\\S+';
 const skn = (...p: Array<keyof typeof SKILLS>): string => p.map((x) => SKILLS[x].name).join(', then ');
 
 export const promptRouter: Check = (ctx) => {
@@ -37,9 +30,7 @@ export const promptRouter: Check = (ctx) => {
   if (raw === '') return [];
   if (raw.includes('SYSTEM NOTIFICATION') || raw.includes('task-notification') || raw.includes('local-command-caveat')) return [];
   const p = raw.toLowerCase();
-  // The turn audit asks "did the owner say yes?" when the agent runs an approve command: record only whether such wording is here (a heuristic).
-  rememberApprovalWord(ctx.project, ev.get('.session'), ere(APPROVAL_WORDS)?.test(p) ?? false, { ...ctx.env, ...cfg });
-  rememberDecisionWord(ctx.project, ev.get('.session'), ere(DECISION_WORDS)?.test(sedGlobal(p.replace(TASHKEEL, ''), NEGATED, ' ')) ?? false, { ...ctx.env, ...cfg });
+
   let n = 0;
   let out = '';
   const add = (line: string, skill: string): void => {

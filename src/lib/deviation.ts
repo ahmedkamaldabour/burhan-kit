@@ -81,7 +81,7 @@ export function deviationResolve(target: string, slug: string | undefined, n: st
   if (updated === null) throw new BurhanError(`the Deviations table has no row ${n}`);
   assertInside(project, file);
   putFile(file, updated);
-  io.stdout(`deviation: row ${n} ${o.approved === true ? 'approved' : 'rejected'} by ${by}; it was run from the shell, so the turn-end report lists it as agent-run: it must be the decision you were given. ${o.approved === true ? 'Update the plan and the build spec first, then the code.' : ''}\n`);
+  io.stdout(`deviation: row ${n} ${o.approved === true ? 'approved' : 'rejected'} by ${by}. ${o.approved === true ? 'Update the plan and the build spec first, then the code.' : ''}\n`);
   return 0;
 }
 

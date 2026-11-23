@@ -4,7 +4,7 @@
 - **Route:** <feature|bug|investigation|change|refactor|release> / <spike|bounded|architectural|patch>
 - **Files / areas:** <the main ones>
 - **Risks:** <what could go wrong, and its cost>
-- **Decisions needed from you:** <Q-1, Q-2 … below, or "none — approve as is">
+- **Decisions needed from you:** <numbered one-line questions with lettered options and a marked recommendation, ending "reply like: 1a 2b"; or "none — approve as is">
 
 - **Status:** Draft | Approved
 - **Routing reason:** <one line — name any scope escalator that applies (WORKFLOW §3)>
@@ -37,7 +37,7 @@ showed, and why they could not be kept.
 
 ## Open questions — one round
 Ask them **all together, once**, numbered (Q-1, Q-2 …) — not spread across turns. A question
-marked **material** blocks plan approval.
+marked **material** blocks plan approval. In your message to the owner each one is a plain sentence with lettered options and a marked recommendation (phases/stage-story.md · Owner messages); this table is the record.
 
 | ID | Category (business / architecture) | Material (yes / no) | Question | Answer |
 |----|------|----|----------|--------|

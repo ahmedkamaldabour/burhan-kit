@@ -23,7 +23,8 @@ test('--fixed unit:N records the decision, the pointer and "<name> · <date>" in
   const dir = await three();
   const r = await decide(dir, 1, '--fixed', 'unit:1', '--by', OWNER);
   assert.equal(r.code, 0, r.err);
-  assert.match(r.out, /finding decide: #1 Minor decided fixed \(unit 1\) by dev-dabour; it was run from the shell, so the turn-end report lists it as agent-run/);
+  assert.match(r.out, /^finding decide: #1 Minor decided fixed \(unit 1\) by dev-dabour\. 2 findings have no decision yet\.$/m);
+  assert.doesNotMatch(r.out, /agent-run|turn-end|run from the shell/);
   assert.match(r.out, /2 findings have no decision yet\./);
   assert.equal(row(dir, 1), `| 1 | Minor | src/a.ts:1 minor | fixed | unit 1 | ${OWNER} · ${today()} |`);
   assert.equal(row(dir, 2), '| 2 | Important | src/b.ts:2 important |  |  |  |');
@@ -115,7 +116,7 @@ test('with every finding decided, finding list shows each decision and no questi
   const list = (await cli(dir, ['finding', 'list', 'foo'])).out;
   assert.match(list, /3 findings, 0 without a decision/);
   assert.match(list, /#2 Important · review Sub-unit 1 · accepted \(the repeated check is on purpose, for the audit\) · dev-dabour · /);
-  assert.doesNotMatch(list, /QUESTION FOR THE OWNER/);
+  assert.doesNotMatch(list, /the owner's decision/);
   assert.equal((await cli(dir, ['finding', 'decide', 'foo', '--all', '--by', OWNER])).code, 2);
   assert.equal((await cli(dir, ['finding', 'decide', 'foo', '--by', OWNER])).code, 2);
 });

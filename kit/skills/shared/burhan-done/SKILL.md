@@ -31,6 +31,7 @@ No claim of success without evidence from a command run now.
 7. Say what you did not run and what you assumed; a skipped step is said out loud.
 8. An end-to-end verification pass is asked of the owner first: who runs it, them or you.
 9. After the evidence, `burhan item finish <slug>`. Nothing is committed before the a/b/c checkpoint: show the files and ask.
+10. Close with a final summary in four parts, done, measured, not measured and what you need from the owner, each short; the commands you ran go under measured with their results, and a failure opens the message.
 
 ## Shortcuts you will tell yourself
 

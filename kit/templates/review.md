@@ -5,6 +5,7 @@ risk (phases/review.md): **short** when the sub-unit touches nothing matching `W
 no scope escalator, **full** otherwise.
 
 > Delete any section that does not apply — an absent section is never a violation.
+> **For the owner:** your report opens with its counts, fixed already and need the owner's decision, in one plain line each; the main agent turns that into the owner's message (phases/stage-story.md · Owner messages).
 
 ## Sub-unit 1 — <name> · short | full
 (a review group covers several sub-units: `## Sub-units 1–2 — <name> · short (group A)`; phases/review.md · Review groups)

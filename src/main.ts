@@ -21,7 +21,7 @@ import { stateClose, stateSet, stateShow } from './lib/state-set.js';
 import { reviewAdd } from './lib/review-add.js';
 import { approve } from './lib/approve.js';
 import { deviationAdd, deviationDone, deviationResolve } from './lib/deviation.js';
-import { findingAdd, findingDecide, findingDiscover, findingList } from './lib/finding.js';
+import { findingAdd, findingDecide, findingDecideMany, findingDiscover, findingList } from './lib/finding.js';
 import { itemFinish } from './lib/item-finish.js';
 import { itemList } from './lib/item-list.js';
 import { itemClose } from './lib/item-close.js';
@@ -133,6 +133,8 @@ export const USAGE = `usage: burhan <command> [options]
   finding list <slug>  every finding with its decision, and the grouped question for the owner about the ones with none (read-only)
   finding decide <slug> <n> (--fixed unit:<N>|deviation:<n> | --discovery <file> [--outside <why>] | --accepted <reason>) --by <owner name>
                        write the owner's decision on one finding (a person's decision; a Critical is never accepted)
+  finding decide <slug> --said <the owner's words> --by <owner name> --entry "<n> fixed unit:<N>|deviation:<n>" | "<n> discovery <file>[ | <why outside>]" | "<n> accepted <reason>" ...
+                       write the owner's answer on several findings in one run, each --entry one finding; the owner's words are kept in every row (the checks of one decision; nothing is written when one entry is refused)
   finding discover <slug> --by <owner name>
                        open a discovery file (and its index line) for every finding with no decision, a Critical excepted, and record each as the decision
   item check <slug> [--docs <path>]
@@ -142,6 +144,9 @@ export const USAGE = `usage: burhan <command> [options]
 
 Without --apply, init, upgrade and uninstall are a dry run: they print what they would do and change nothing.
 `;
+
+/** The line after a mistake in the command line: the full usage is for --help. */
+const POINTER = 'burhan --help lists every command; burhan <command> --help shows one';
 
 const USAGE_SUBCOMMANDS = ['item', 'state', 'deviation', 'finding', 'review', 'gate', 'memory'];
 
@@ -198,7 +203,7 @@ export async function runCli(argv: string[], io: Io, setupFilesystem?: SetupFile
           options: { agents: { type: 'string' }, apply: { type: 'boolean' }, 'no-bootstrap': { type: 'boolean' }, 'allow-outside-links': { type: 'boolean' }, 'allow-outside-settings': { type: 'boolean' } },
         });
         if (positionals.length > 1) throw new BurhanError(`unexpected argument: ${positionals[1]}`);
-        if (cmd === 'init' && values.agents === undefined) { io.stderr('burhan: init needs --agents claude[,codex]\n'); io.stdout(USAGE); return 2; }
+        if (cmd === 'init' && values.agents === undefined) { io.stderr('burhan: init needs --agents claude[,codex]\n'); io.stderr('burhan init --help shows its options\n'); return 2; }
         return install({
           mode: cmd, target: cmd === 'init' ? positionals[0] ?? io.cwd : at(positionals[0]),
           agents: values.agents === undefined ? null : parseAgents(values.agents),
@@ -321,12 +326,18 @@ export async function runCli(argv: string[], io: Io, setupFilesystem?: SetupFile
       case 'finding': {
         const [sub, ...args] = rest;
         if (sub !== 'add' && sub !== 'list' && sub !== 'decide' && sub !== 'discover') throw new BurhanError(`finding needs a subcommand: add, list, decide or discover${sub === undefined ? '' : `, not "${sub}"`}`);
-        const { values, positionals } = parseArgs({ args, allowPositionals: true, strict: true, options: { docs: { type: 'string' }, in: { type: 'string' }, severity: { type: 'string' }, text: { type: 'string' }, none: { type: 'boolean' }, by: { type: 'string' }, fixed: { type: 'string' }, discovery: { type: 'string' }, accepted: { type: 'string' }, outside: { type: 'string' } } });
+        const { values, positionals } = parseArgs({ args, allowPositionals: true, strict: true, options: { docs: { type: 'string' }, in: { type: 'string' }, severity: { type: 'string' }, text: { type: 'string' }, none: { type: 'boolean' }, by: { type: 'string' }, fixed: { type: 'string' }, discovery: { type: 'string' }, accepted: { type: 'string' }, outside: { type: 'string' }, said: { type: 'string' }, entry: { type: 'string', multiple: true } } });
         if (positionals.length > (sub === 'decide' ? 2 : 1)) throw new BurhanError(`unexpected argument: ${positionals[sub === 'decide' ? 2 : 1]}`);
+        if ((values.said !== undefined || values.entry !== undefined) && sub !== 'decide') throw new BurhanError('--said and --entry are only for finding decide');
         if (sub === 'add') return findingAdd(at(), positionals[0], values, io);
         if (sub === 'list') return findingList(at(), positionals[0], values, io);
-        if (sub === 'discover') return advise(findingDiscover(at(), positionals[0], values, io), positionals[0], values.docs);
-        return advise(findingDecide(at(), positionals[0], positionals[1], values, io), positionals[0], values.docs);
+        if (values.said !== undefined || values.entry !== undefined) {
+          if (positionals.length > 1) throw new BurhanError(`unexpected argument: ${positionals[1]} (finding decide with --entry takes the item only: each --entry carries its finding number)`);
+          if (values.fixed !== undefined || values.discovery !== undefined || values.accepted !== undefined || values.outside !== undefined) throw new BurhanError('--said and --entry stand apart from --fixed, --discovery, --accepted and --outside: each --entry carries its own decision');
+          return findingDecideMany(at(), positionals[0], values, io);
+        }
+        if (sub === 'discover') return findingDiscover(at(), positionals[0], values, io);
+        return findingDecide(at(), positionals[0], positionals[1], values, io);
       }
       case 'gate': {
         const [sub, ...args] = rest;
@@ -406,9 +417,9 @@ export async function runCli(argv: string[], io: Io, setupFilesystem?: SetupFile
         io.stdout(USAGE); return 0;
       case undefined:
         if (io.interactive) return await setupWizard(at(), io, 'en', false);
-        io.stdout(USAGE); return 2;
+        io.stderr('burhan: no command given\n'); io.stderr(`${POINTER}\n`); return 2;
       default:
-        io.stderr(`burhan: unknown command: ${cmd}\n`); io.stdout(USAGE); return 2;
+        io.stderr(`burhan: unknown command: ${cmd}\n`); io.stderr(`${POINTER}\n`); return 2;
     }
   } catch (e) {
     const code = (e as { code?: string }).code ?? '';

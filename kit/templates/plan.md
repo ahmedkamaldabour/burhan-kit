@@ -5,7 +5,7 @@
 - **Sub-units:** <N — names>
 - **Files / areas:** <the main ones>
 - **Risks / rulings:** <the ones that need your eye, with their cost if wrong>
-- **Decisions needed from you:** <numbered, or "none — approve as is">
+- **Decisions needed from you:** <numbered questions with lettered options, the recommendation marked and "reply like: 1a 2b" (phases/stage-story.md · Owner messages), or "none — approve as is">
 
 - **Story:** ./<slug>-story.md
 - **Build spec:** ./<slug>-build-spec.md (approved with this plan)

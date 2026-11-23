@@ -21,6 +21,7 @@ A test you have not seen fail tells you nothing about the code it covers. Write 
 7. A step that does not behave as the spec says (a RED that passes, a GREEN that fails, a file that differs) is classified before anything else: a known answer is fixed and recorded as an applied deviation; one that needs a decision stops the build. A RED that passes at once means a premise of the spec is false: that is class B, so stop and never write the same test again. A line range or count in the spec that does not match the real file is class A: record it with `--apply` and go on.
 8. Record a deviation with `burhan deviation add <slug> --unit <N> --what <t> --where <w> --output <o>`, adding `--apply "<why>"` only for class A, and keep your state line with `burhan state set <slug> <Label> <value>`.
 9. When the sub-unit is green mark it `implemented` and ask for its review with burhan-review. Commit nothing: the commit waits for the a/b/c checkpoint.
+10. Report between sub-units in three to five lines, and at the commit checkpoint give one plain line on what the commit holds, the file list, then (a), (b), (c) with a recommended letter once the item is finished and proven.
 
 ## Shortcuts you will tell yourself
 

@@ -22,6 +22,7 @@ Write the plan so that a builder who has not seen the story can follow it word f
 7. Check the plan against the story before you show it: every acceptance criterion maps to a test, names and signatures agree across sub-units, every command exists in this repository, and `burhan item check <slug>` passes.
 8. For an architectural route give two or three options with a recommendation. Anything the owner must decide goes on the decision card as a numbered question.
 9. Show the card and stop. With a combined gate (route S+P) the story and the plan are shown together and stopped on once; with separate gates the plan is written only after the story is approved. Approval is the owner's, given in this conversation. The owner runs `burhan approve plan` or tells you the command to run: no agent runs `burhan approve`; see burhan-story.
+10. Open the plan's decision card with its numbered questions in that same shape (lettered options, the recommendation marked, "reply like: 1a 2b") and keep a design choice the owner need not make as a ruling in the plan instead of a question.
 
 ## Shortcuts you will tell yourself
 

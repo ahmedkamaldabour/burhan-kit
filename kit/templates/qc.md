@@ -5,6 +5,7 @@
 - **Performed by:** <agent> · <model> · <exactly one: fresh subagent | other agent | human | same session — same session is also listed under Limitations>
 
 > Delete any section that does not apply — an absent section is never a violation.
+> **For the owner:** your report opens with its counts, fixed already and need the owner's decision, in one plain line each; the main agent turns that into the owner's message (phases/stage-story.md · Owner messages).
 
 ## 1. Convergence matrix
 Every acceptance criterion, business rule and data-dictionary row.

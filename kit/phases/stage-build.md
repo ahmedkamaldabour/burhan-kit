@@ -68,6 +68,8 @@ unless a brake fires.
 now, (b) keep going and commit later, (c) the human commits. "Finish the sub-unit" is not
 permission to commit. Push or open a pull request only when the human asks (phases/close-out.md).
 
+**What the owner reads.** The report between sub-units has three to five lines, and the commit checkpoint is one plain line, the file list and the lettered choice, as phases/stage-story.md · Owner messages says. A subagent's report is read, checked against its commands and rewritten for the owner, never forwarded.
+
 ## Modes — where the flow stops for the human
 
 A mode is a **gate in burhan's flow, not the agent's permission mode** — the vendor's permission or

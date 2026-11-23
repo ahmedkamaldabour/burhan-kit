@@ -27,8 +27,6 @@ export function person(by: string | undefined, verb = 'approves'): string {
   return name;
 }
 
-const NOTICE = 'it was run from the shell, so the turn-end report lists it as agent-run: it must be the approval you were given';
-
 /** The text with `line` added after the first real (not fenced) line that starts with `after`; null when there is none. */
 function insertAfter(text: string, after: RegExp, line: string): string | null {
   const lines = text.split('\n');
@@ -61,7 +59,7 @@ export function approve(target: string, what: string | undefined, slug: string |
     assertInside(project, path);
     putFile(path, updated);
     if (plan !== null) { assertInside(project, planFile); putFile(planFile, tickMatching(plan, /^Story approved/i)); }
-    io.stdout(`approve: story approved by ${by}; ${NOTICE}\n`);
+    io.stdout(`approve: story approved by ${by}\n`);
     const moved = retireIntakeFor(project, s);
     if (moved !== null) io.stdout(`  ${moved}\n`);
     return 0;
@@ -94,7 +92,7 @@ export function approve(target: string, what: string | undefined, slug: string |
     const updated = insertAfter(approvedText, /^- \*\*Overall status:\*\*/, `- **Executable parts:** ${executableHash(approvedText)}`) ?? approvedText;
     assertInside(project, planFile);
     putFile(planFile, updated);
-    io.stdout(`approve: plan approved by ${by}; its Draft sub-units are now ${RUNGS[1][1]}; ${NOTICE}\n`);
+    io.stdout(`approve: plan approved by ${by}; its Draft sub-units are now ${RUNGS[1][1]}\n`);
     return 0;
   }
 
@@ -115,6 +113,6 @@ export function approve(target: string, what: string | undefined, slug: string |
   assertInside(project, qcFile);
   putFile(qcFile, updated);
   if (plan !== null) { assertInside(project, planFile); putFile(planFile, tickMatching(plan, /^QC/i)); }
-  io.stdout(`approve: ${relative(target, qcFile).split('\\').join('/')} accepted by ${by}; ${NOTICE}\n`);
+  io.stdout(`approve: ${relative(target, qcFile).split('\\').join('/')} accepted by ${by}\n`);
   return 0;
 }

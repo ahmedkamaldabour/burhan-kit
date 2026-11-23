@@ -62,7 +62,7 @@ export function itemFinish(target: string, slug: string | undefined, io: Io, o: 
       const text = m[2]!;
       // These come after Completed: QC, the knowledge review, Close-out. "Story approved" only where the route has a story.
       if (m[1] !== ' ' || /^(Close-out|QC|Knowledge review)/i.test(text) || (/^Story approved/i.test(text) && !needs.story)) continue;
-      gates.push(`"${text.slice(0, 40)}"`);
+      gates.push(`"${text}"`);
     }
   }
   if (start === -1 || boxes === 0) open.push('the plan has no gate checklist that is read ("## Gate checklist" with "- [ ]" lines)');

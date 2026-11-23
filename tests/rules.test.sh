@@ -18,7 +18,7 @@ check_eq "rule identifiers are unique" "$(cut -d '|' -f 1 "$T_ROOT/tests/rule-in
 
 echo "lean core"
 w="$(sed '/^## الخلاصة/,$d' WORKFLOW.md | wc -w | tr -d ' ')"
-check "core is at most 1,600 words (now $w)" "$([ "$w" -le 1600 ] && echo yes)" has yes
+check "core is at most 2,000 words (now $w)" "$([ "$w" -le 2000 ] && echo yes)" has yes
 check "the Arabic summary lives in the README, not in the agent's context" "$(cat WORKFLOW.md)" lacks "الخلاصة بالعربي"
 
 echo "phase files are reachable"

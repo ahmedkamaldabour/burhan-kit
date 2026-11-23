@@ -58,7 +58,7 @@ export function stageOf(i: StageInput): Stage {
     if (!qcAccepted(i.qc)) {
       const n = i.undecided?.qc ?? 0;
       const accept = `ask the owner to accept the QC: burhan approve qc ${slug} --by <owner name>`;
-      return no('QC passed, not accepted', why, n > 0 ? `the findings of the QC are not all decided (${n} open): put them to the owner as one question (burhan finding list ${slug}; the owner answers, not you), record the answers with burhan finding decide, then ${accept}` : accept);
+      return no('QC passed, not accepted', why, n > 0 ? `the findings of the QC are not all decided (${n} open): burhan finding list ${slug} shows the question for the owner, whose answer you record with burhan finding decide, then ${accept}` : accept);
     }
     return no('QC accepted', why, 'knowledge review (if the route has one) and close-out in the state file');
   }
@@ -72,7 +72,7 @@ export function stageOf(i: StageInput): Stage {
   if (all.length === 0 || open === undefined) {
     const n = i.undecided?.review ?? 0;
     const finish = `tick the remaining gates (burhan gate tick ${slug} <gate>), then burhan item finish ${slug}`;
-    return yes(all.length === 0 ? 'plan without sub-units' : 'all sub-units reviewed', all.length === 0 ? `burhan item check ${slug}` : n > 0 ? `the findings of the reviews are not all decided (${n} open): put them to the owner as one question (burhan finding list ${slug}; the owner answers, not you), record the answers with burhan finding decide, then ${finish}` : finish);
+    return yes(all.length === 0 ? 'plan without sub-units' : 'all sub-units reviewed', all.length === 0 ? `burhan item check ${slug}` : n > 0 ? `the findings of the reviews are not all decided (${n} open): burhan finding list ${slug} shows the question for the owner, whose answer you record with burhan finding decide, then ${finish}` : finish);
   }
   if (open.rung === -1) return yes(`Sub-unit ${open.n} has no status`, `burhan item check ${slug}`);
   if (open.rung <= 1) return yes(`Sub-unit ${open.n} to start`, `Sub-unit ${open.n}: burhan item set ${slug} unit ${open.n} in-progress, then write the failing test first`);

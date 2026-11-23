@@ -25,7 +25,8 @@ test('discover opens a Planned discovery per undecided finding, adds its index l
   const dir = await four();
   const r = await discover(dir, '--by', OWNER);
   assert.equal(r.code, 0, r.err);
-  assert.match(r.out, /finding discover: 2 discovery files opened in \.burhan\/discovery\/ and recorded as the decision of dev-dabour; it was run from the shell, so the turn-end report lists it as agent-run/);
+  assert.match(r.out, /^finding discover: 2 discovery files opened in \.burhan\/discovery\/ and recorded as the decision of dev-dabour$/m);
+  assert.doesNotMatch(r.out, /agent-run|turn-end|run from the shell/);
   assert.match(r.out, /Critical findings are never opened this way \(#3\)/);
   const a = `${today()}-foo-finding-1.md`;
   const b = `${today()}-foo-finding-2.md`;

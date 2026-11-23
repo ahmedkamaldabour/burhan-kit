@@ -52,6 +52,8 @@
 
 **Findings come first.** Close-out starts after every finding has the owner's decision: those of the sub-unit reviews before `burhan item finish`, those of a QC report before `burhan approve qc` (phases/review.md · Findings are decided before the finish). A finding the owner left out of scope is a discovery, already opened by the command (phases/discoveries.md).
 
+**The last message of an item** is the final summary (phases/stage-finish.md · The final summary to the owner) with the commit checkpoint line when the commit is not made yet: the files, then (a), (b) and (c).
+
 **Already satisfied.** When the code already does what a draft or approved story asks, nothing is planned or built, and the owner decides: `burhan item close <slug> --already-satisfied "<reason>" --by <owner name>`. The command refuses an agent's name, an empty reason and a plan that is In progress, Completed, Paused or Superseded (such an item is finished or paused the usual way). It keeps the reason in `<slug>-already-satisfied.md` and, when the item has a block in `Now`, writes its closed line with the outcome `Already satisfied` and the commit `uncommitted`; it never ticks a gate of the plan.
 
 **Pull request — only when the human asks.** After the commit, a pull request is the human's call:
