@@ -125,7 +125,7 @@ ul,ol{padding-right:1.4em;padding-left:0}
 <h3>الـ routes</h3>
 <p>كل طلب بياخد route قبل الشغل: type (feature وbug وchange وrefactor وrelease وinvestigation، وهي للقراءة بس) وscope (bounded أو architectural؛ وpatch لتغيير واضح واحد؛ وspike للقراءة بس ولـ investigation أو تشخيص bug بس) وسبب في سطر. تقدر تصحّحه. الـ feature الـ bounded ليها موافقة واحدة على الـ story والـ plan، وبعدها build وreview وverify وQC وknowledge؛ والـ architectural ليها story وplan منفصلين، والـ plan بيعرض خيارات تصميم. أي scope escalator واحد بيخلّي المهمة architectural مهما كان حجمها: الأمان أو الخصوصية، الصلاحيات أو الرؤية، data model أو migration، الفلوس، derived state مشترك، عقود التكامل أو الـ public APIs، سلوك مايترجعش فيه، concurrency. الـ <a href="https://github.com/ahmedkamaldabour/burhan-kit/blob/main/README.md">README</a> بيسرد رحلة كل route.</p>
 <h3>الـ modes</h3>
-<p><code>step</code>، وهو الافتراضي، بيقف كمان بعد build وreview كل sub-unit. <code>auto</code> بيكمّل بعد الـ story والـ plan، وبيحافظ على الوقفات اللي بتاعتك وبيفرمل بس لمشكلة class B (تحت). الـ commit بيقف دايمًا. قول <bdi>“go end to end”</bdi> لـ <code>auto</code>، و<bdi>“wait for my approval”</bdi> لـ <code>step</code>. الـ mode مش صلاحيات الـ agent.</p>
+<p><code>step</code> بيقف كمان بعد build وreview كل sub-unit. <code>auto</code> بيكمّل بعد الـ story والـ plan، وبيحافظ على الوقفات اللي بتاعتك وبيفرمل بس لمشكلة class B (تحت). الـ commit بيقف دايمًا. قول <bdi>“go end to end”</bdi> لـ <code>auto</code>، و<bdi>“wait for my approval”</bdi> لـ <code>step</code>. الـ mode مش صلاحيات الـ agent. الـ setup بيرشّح <code>auto</code> لمشروع جديد (و<code>step</code> بيشتغل لما مفيش حاجة متحددة)؛ والـ mode التالت، <code>autopilot</code>، مش اختيار في الـ setup: هو طلب بتشغّل بيه stories محددة بالترتيب من غير وقفات، وبيبدأ حالة بحالة بـ <code>autopilot start</code>.</p>
 <h3>folder المهمة</h3>
 <pre>work/NNN-slug/
   NNN-slug-story.md                Draft → Approved                          approve story
@@ -160,7 +160,8 @@ ul,ol{padding-right:1.4em;padding-left:0}
 <tr><td>Discovery</td><td>حاجة المهمة ماطلبتهاش بتروح لملفها؛ ومابتتصلّحش بالسكوت</td></tr>
 <tr><td>مهمة الكود محققها فعلًا</td><td><code>item close --already-satisfied</code> بسبب مكتوب واسمك</td></tr>
 <tr><td>الـ Commit</td><td>دلوقتي أو بعدين أو بنفسك؛ “finish” مش موافقة</td></tr>
-<tr><td>Push أو pull request</td><td>بس لما تطلب</td></tr>
+<tr><td>Push أو pull request</td><td>بس لما تطلب؛ والـ run اللي بدأته بـ <code>autopilot start</code> بيعمل push للـ branch بتاعه بس وبيفتح draft pull request واحد، ومفيش غير كده</td></tr>
+<tr><td>Autopilot run</td><td>إنت بس اللي بتبدأه، باسمك، لـ stories محددة وbranch واحد وlimits محددة؛ والـ agent بيوافق جواه بـ <code>--under</code>، وعمره ما بيعمل merge أو tag أو publish، و<code>accepted</code> فضل بتاعك</td></tr>
 <tr><td>ثقة Codex في الـ hooks</td><td>إنت اللي بتدّيها؛ burhan عمره ما بيعملها</td></tr>
 </table></div>
 <p class="source"><b>المصدر:</b> <code>README.md</code> (What only you decide) · <code>docs/features.md</code> (Commands that own the task files)</p>
@@ -224,6 +225,7 @@ ul,ol{padding-right:1.4em;padding-left:0}
 <tr><td><code>deviation add &lt;slug&gt;</code></td><td>يسجّل خطوة خرجت عن الـ spec (<code>--unit</code> و<code>--what</code> و<code>--where</code> و<code>--output</code>)؛ و<code>--apply</code> لما مفيش قرار مطلوب</td></tr>
 <tr><td><code>deviation resolve &lt;slug&gt; &lt;n&gt; --by &lt;name&gt;</code></td><td>قرارك: <code>--approved</code> أو <code>--rejected</code></td></tr>
 <tr><td><code>deviation done &lt;slug&gt; &lt;n&gt; --in unit:&lt;N&gt;</code></td><td>يكتب فين اتنفّذ deviation متوافق عليه</td></tr>
+<tr><td><code>autopilot start --by &lt;name&gt; --stories &lt;ids&gt;</code></td><td>تفويضك المسبق لـ run واحد: الـ stories والـ branch <code>autopilot/&lt;run id&gt;</code> والـ limits؛ والـ agent بعدها بيوافق بـ <code>--under</code>؛ ومعاه <code>autopilot status</code> و<code>autopilot stop</code> و<code>autopilot done</code> و<code>autopilot park</code> و<code>autopilot decided</code> و<code>autopilot report</code> و<code>autopilot push</code> و<code>autopilot pr</code> (draft pull request واحد، عمره ما بيتدمج)</td></tr>
 <tr><td><code>verify &lt;slug&gt; -- &lt;command&gt;</code></td><td>يشغّل أمر إثبات من غير shell ويسجّل انتهى إزاي</td></tr>
 <tr><td><code>state show [&lt;slug&gt;]</code></td><td>يطبع block مهمة، أو يعرض الـ blocks</td></tr>
 <tr><td><code>state set &lt;slug&gt; &lt;Label&gt; &lt;value&gt;</code></td><td>يغيّر سطر واحد في الـ block، تحت lock</td></tr>
@@ -256,7 +258,7 @@ ul,ol{padding-right:1.4em;padding-left:0}
 <tr><td><code>WF_EVIDENCE_REGEX</code>, <code>WF_FULL_TEST_REGEX</code></td><td>أنهي أوامر بتتحسب إثبات، وأنهي واحد بيشغّل الـ suite كلها</td></tr>
 <tr><td><code>WF_SENSITIVE_REGEX</code>, <code>WF_SENSITIVE_NOTE</code></td><td>مسارات بتأثر على الصلاحيات أو الرؤية، والتذكير بعد تعديل واحد منها</td></tr>
 <tr><td><code>WF_ITEM_CONTRACT</code></td><td><code>on</code>: الـ audit بيفحص ملفات المهام على العقد وبيحذّر لو كود اتعدّل و<code>guide</code> بيقول مش مسموح؛ <code>init</code> بيكتب <code>on</code>؛ وغيابه معناه off</td></tr>
-<tr><td><code>WF_MODE_DEFAULT</code>, <code>WF_MODE_&lt;TYPE&gt;_&lt;SCOPE&gt;</code></td><td><code>step</code> أو <code>auto</code>؛ والشكل التاني بيحدد route واحد</td></tr>
+<tr><td><code>WF_MODE_DEFAULT</code>, <code>WF_MODE_&lt;TYPE&gt;_&lt;SCOPE&gt;</code></td><td><code>step</code> أو <code>auto</code>؛ والـ setup بيكتب <code>auto</code> لمشروع جديد؛ والشكل التاني بيحدد route واحد</td></tr>
 <tr><td><code>WF_MODEL_CLAUDE_REVIEWER</code>, <code>WF_MODEL_CLAUDE_PLANNER</code>, <code>WF_MODEL_CLAUDE_BUILDER</code>, <code>WF_MODEL_CLAUDE_EXPLORER</code></td><td>الـ model لكل role agent في Claude Code؛ فاضي يخلّي model الـ session</td></tr>
 <tr><td><code>WF_REVIEWER_AGENT</code></td><td>مين بيشغّل QC: <code>same</code> أو <code>other</code> أو <code>claude</code> أو <code>codex</code></td></tr>
 <tr><td><code>WF_EVIDENCE_LEDGER</code>, <code>WF_EVIDENCE_DIR</code></td><td><code>on</code> أو <code>off</code> للـ ledger، ومسار مطلق حرفي لنقله</td></tr>
@@ -295,6 +297,7 @@ ul,ol{padding-right:1.4em;padding-left:0}
 <tr><td><code>KIT COMMAND NOT FOUND</code> في أول الـ session</td><td>شغّل أمر التسطيب اللي <code>setup</code> أو <code>doctor</code> بيطبعه</td></tr>
 <tr><td><code>guide</code> بيقول الكود مش مسموح</td><td>الـ story أو الـ plan لسه ماتوافقش عليه، أو deviation مفتوح مستني <code>deviation resolve</code></td></tr>
 <tr><td><code>item finish</code> بيرفض</td><td>بيسمّي السبب: unit مش Reviewed، أو gate مش معلّم، أو deviation مفتوح، أو واحد موافَق عليه من غير <code>deviation done</code>، أو finding من غير قرار، أو مفيش إثبات ناجح</td></tr>
+<tr><td>Autopilot run عايز توقفه</td><td><code>autopilot stop &lt;run id&gt;</code>؛ السجل ملف الـ agent يقدر يكتب فيه و<code>git push origin main</code> العادي بيتبلّغ عنه بس، فخلّي permission rules وpre-push hook بتوعك</td></tr>
 <tr><td><code>verify</code> بيطلع exit 2</td><td>المهمة ماوصلتش للـ build؛ ومفيش حاجة اتسجّلت</td></tr>
 <tr><td><code>full run:</code> cannot tell</td><td>احفظ أمر الـ suite الكاملة: <code>setup --set full=&lt;regex&gt;</code></td></tr>
 </table></div>

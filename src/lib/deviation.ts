@@ -1,7 +1,8 @@
 import type { Io } from '../main.js';
 import { BurhanError } from './errors.js';
 import { putFile, realTarget } from './fs-safe.js';
-import { person } from './approve.js';
+import { actor } from './approve.js';
+import { approvalLine, choiceLine, logBefore } from './autopilot-under.js';
 import { deviations, itemFolder, overallStatus, planPath, readOr, traceUnit, units, withDeviationResolved, withDeviationRow, withDeviationTrace } from './item-files.js';
 import { assertInside, today } from './item-io.js';
 import { docsLocation } from './status.js';
@@ -63,11 +64,13 @@ export function appliedSentence(plan: string): string | null {
   return `applied by the agent without asking (${rows.length}): ${shown.join('; ')}${more}`;
 }
 
-/** `burhan deviation resolve <slug> <n> --approved|--rejected --by <name> [--decision <text>]`: the owner's decision on an open row. */
-export function deviationResolve(target: string, slug: string | undefined, n: string | undefined, o: { approved?: boolean; rejected?: boolean; by?: string; decision?: string; docs?: string }, io: Io): number {
+/** `burhan deviation resolve <slug> <n> --approved|--rejected (--by <name> | --under autopilot:<run id>) [--decision <text>]`: the owner's decision on an open row. Under an authorization the agent decides with its recommendation: `--decision` says why, and the choice is also
+ *  listed in the run's final report as autopilot-decided. */
+export function deviationResolve(target: string, slug: string | undefined, n: string | undefined, o: { approved?: boolean; rejected?: boolean; by?: string; under?: string; decision?: string; docs?: string }, io: Io): number {
   const project = realTarget(target);
   const { slug: s, dir } = itemFolder(docsLocation(target, o.docs).abs, slug, 'deviation resolve');
-  const by = person(o.by);
+  const act = actor(target, s, o);
+  const by = act.name;
   if ((o.approved === true) === (o.rejected === true)) throw new BurhanError('deviation resolve needs exactly one of --approved or --rejected');
   if (n === undefined || !/^\d+$/.test(n)) throw new BurhanError('deviation resolve needs the row number: deviation resolve <slug> <n> --approved|--rejected --by <name>');
   const file = planPath(dir, s);
@@ -76,11 +79,15 @@ export function deviationResolve(target: string, slug: string | undefined, n: st
   const row = deviations(plan).find((d) => d.n === Number(n));
   if (row === undefined) throw new BurhanError(`the Deviations table has no row ${n}`);
   if (row.status !== 'open') throw new BurhanError(`Deviations row ${n} is ${row.status}, not open`);
+  if (act.under !== null && text(o.decision, '--decision').split(/\s+/).length < MIN_WORDS) throw new BurhanError(`under an autopilot run --decision is the agent's recommendation and why, in a sentence (at least ${MIN_WORDS} words)`);
   const decision = `${by} · ${today()}${o.decision !== undefined && o.decision.trim() !== '' ? ` — ${o.decision.trim()}` : ''}`;
   const updated = withDeviationResolved(plan, Number(n), o.approved === true ? 'approved' : 'rejected', decision);
   if (updated === null) throw new BurhanError(`the Deviations table has no row ${n}`);
   assertInside(project, file);
-  putFile(file, updated);
+  // Under an authorization the run's two lines are written first (logBefore): a row that stands always has them, and a row that cannot be written leaves none.
+  const chose = o.approved === true ? 'approved' : 'rejected';
+  const undo = act.under === null ? null : logBefore(act.under, [approvalLine(act.under, s, `deviation resolve ${n} ${chose}`), choiceLine({ item: s, question: `Deviation row ${n} of sub-unit ${row.unit}: ${row.what}`, options: ['approved', 'rejected'], chosen: chose, why: o.decision!.trim() })]);
+  try { putFile(file, updated); } catch (e) { undo?.(); throw e; }
   io.stdout(`deviation: row ${n} ${o.approved === true ? 'approved' : 'rejected'} by ${by}. ${o.approved === true ? 'Update the plan and the build spec first, then the code.' : ''}\n`);
   return 0;
 }

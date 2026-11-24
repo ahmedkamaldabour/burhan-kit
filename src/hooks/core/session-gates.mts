@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { itemBlock, itemField, itemResolved, itemRoute, itemSlugs, stateNow, type Check } from './lib.mjs';
 import { kitMissing, realKitProbe } from './kit-command.mjs';
 import { clearStateSnapshot, fingerprintSnapshot, linkedItem } from './store.mjs';
+import { AUTOPILOT_DIR, liveRuns, OWNER_NAME, RUN_FILE, type Run } from './autopilot-run.mjs';
 
 const STATE_LINES_MAX = 30;
 const STATE_LINE_CHARS = 300;
@@ -44,6 +45,17 @@ function kitLine(project: string, env: NodeJS.ProcessEnv): string {
   } catch { return ''; }
 }
 
+/** One line for each of the first three live autopilot runs, made only of what the record's own checks passed: the id, the owner's plain name, the branch and a story id. Session start also runs after a compaction, so an agent that lost its context
+ *  reads here that a run is live and where its record is, and continues from the files and not from memory. */
+function autopilotLines(runs: Run[]): string[] {
+  return runs.slice(0, 3).map((run) => {
+    const done = run.stories.filter((s) => s.state !== 'pending').length;
+    const current = run.stories.find((s) => s.state === 'pending')?.id ?? '';
+    const by = OWNER_NAME.test(run.by) ? run.by : 'the owner';
+    return `⚑ AUTOPILOT RUN ${run.id} is live: authorized by ${by}, branch ${run.branch}, ${done} of ${run.stories.length} stories finished, on ${current}. The record is ${AUTOPILOT_DIR}/${run.id}/${RUN_FILE}: read it (burhan autopilot status ${run.id}) and continue the queue from it, not from memory. Approve only with --under autopilot:${run.id}; never merge, tag, publish or touch main (phases/autopilot.md).`;
+  });
+}
+
 const isPlanOnly = (s: string): boolean => /^[ \t\n\v\f\r]*plan[-_ ]?only[ \t\n\v\f\r]*$/i.test(s.replace(/[`*]/g, ''));
 
 /** The chat language the bindings name (WF_CHAT_LANGUAGE), or '' when it is empty or is not a plain language name. The value reaches the agent's context every session, so only letters, spaces, hyphens and parentheses, 40 characters or fewer, pass. */
@@ -68,8 +80,16 @@ export const sessionGates: Check = ({ cfg, project, ev, env }) => {
   const routeMode = routeKey ? cfg[routeKey] ?? '' : '';
   const modeVal = itemField(active, 'Mode');
   const dflt = cfg.WF_MODE_DEFAULT ?? '';
+  let live: Run[] = [];
+  try { live = liveRuns(project); } catch { /* fail open: no run is read */ }
   let mode = modeVal || routeMode || dflt || 'step';
-  if (mode !== 'step' && mode !== 'auto') mode = 'step';
+  // `autopilot` counts only as the item's own Mode while a live run names that item (phases/autopilot.md); any other place it is written, or no such run, reads as step and says so.
+  let autopilotNote = '';
+  if (mode === 'autopilot') {
+    const named = item !== '' && modeVal === 'autopilot' && live.some((r) => r.stories.some((s) => s.id === item && s.state === 'pending'));
+    if (!named) { mode = 'step'; autopilotNote = '⚑ MODE autopilot is read as step: no live autopilot run names this item, or it is not written as this item\'s own Mode. Only the owner starts a run (burhan autopilot start); this session runs as step.'; }
+  }
+  if (mode !== 'step' && mode !== 'auto' && mode !== 'autopilot') mode = 'step';
   let oldPlanOnly = '';
   for (const [name, val] of [["the item's Mode", modeVal], [routeKey, routeMode], ['WF_MODE_DEFAULT', dflt]]) {
     if (isPlanOnly(val)) {
@@ -80,6 +100,8 @@ export const sessionGates: Check = ({ cfg, project, ev, env }) => {
   out.push(fill({ DOCS_DIR: cfg.WF_DOCS_DIR ?? '', STATE_FILE: cfg.WF_STATE_FILE ?? '', CHECK_CMD: cfg.WF_CHECK_CMD ?? '', MODE: mode, CHAT_LANGUAGE: chatLanguage(cfg.WF_CHAT_LANGUAGE) }));
   const kit = kitLine(project, env);
   if (kit !== '') out.push(kit);
+  if (autopilotNote !== '') out.push(autopilotNote);
+  out.push(...autopilotLines(live));
   if (cfg.WF_STACK_SETUP === 'pending') out.push("⚑ FIRST USE: burhan's project checks are not set up yet. Do this FIRST, whatever the person's first message says (a greeting too): run `npx burhan-kit setup --stack` and follow it. That command only prints instructions and writes no file, so run it without asking and show the person the block it describes at once. Do not ask what they want to work on before it. When it finishes, go on to the project onboarding in this same session without stopping to ask (Claude Code: /burhan:onboard · Codex: follow .burhan/commands/onboard.md), then go on with their request.");
   if (oldPlanOnly) out.push(oldPlanOnly);
 

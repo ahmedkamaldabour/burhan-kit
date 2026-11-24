@@ -21,6 +21,7 @@ Regexes are POSIX extended regular expressions (`grep -E`): no `\d`, `\w` or loo
 All together, once: the branch rule, the sensitive paths. For the setup work-files question, name each task's story,
 plan and reviews; fresh projects recommend shared `docs/burhan/work/`, while existing saved choices stay unchanged.
 When project evidence (`CLAUDE.md`, `AGENTS.md`, or project commands) names a stories/specs folder, offer it as a folder the person chooses; never guess or select it. There are four questions, or five when both agents are used; for the discovery question recommend "beside" (a `discovery` folder already next to the work files, else a new one).
+The mode question names three modes: `step`, `auto` (recommended, and the default answer of a new setup) and `autopilot`, which is closed here. Autopilot is not a setup choice and never a project default, because it is a request to run chosen stories in order without stopping, started case by case by the human with `burhan autopilot start`; an answers file whose mode is `autopilot` is refused. A project that already has a mode keeps it.
 ## 5. Write the config — after approval
 When you present the proposal, mention once that a model can be chosen for each role (`WF_MODEL_CLAUDE_PLANNER`, `_BUILDER`, `_EXPLORER`, `_REVIEWER`, in `docs/configuration.md`), that leaving them empty changes nothing, and that you can set them if the human names the models they want. Do not propose models on your own.
 

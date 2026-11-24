@@ -16,6 +16,8 @@ import { checkText, hasContractMarker, kindOf } from './item-contract.mjs';
 import { deviations, executableHash, openDeviations, overallStatus, recordedHash } from './item-model.mjs';
 import { routeOf, stageOf } from './item-stage.mjs';
 import { SKILLS, phaseSkillRe, type Phase } from './skill-table.mjs';
+import { AUTOPILOT_DIR, fenceRuns } from './autopilot-run.mjs';
+import { autopilotRuns, fenceBreaks, PROTECTED_BRANCHES } from './autopilot-cmds.mjs';
 
 const CLAIM = '(^|[^[:alnum:]_])(done|fixed|passing|passes|complete|completed|works now)([^[:alnum:]_]|$)|✅|(^|[[:space:][:punct:]])(خلص|خلصت|اتصلح)([[:space:][:punct:]]|$)';
 const PERFORMED = '[^·<>]*[^·<>[:space:]] · [^·<>]*[^·<>[:space:]] · (fresh subagent|other agent|human|same session)';
@@ -477,7 +479,24 @@ const stripHeredocs = (cmd: string): string => {
 };
 const TEXT_ONLY_CMD = /^\s*(?:echo|printf|grep|egrep|rg|cat|head|tail|less|man|git|gh|curl|wget|sed|awk)\b/;
 
-const gates: Gate[] = [gateA, gateB, gateD, gateE, gateF, gateG, gateI, gateJ, gateH, gateBaseline, gateContract, gateStage, gateDeviation];
+// ---- Autopilot (phases/autopilot.md) ----------------------------------------------------------------------------
+/** An authorization the owner recorded in advance lets the agent approve; these reports are the part the kit cannot refuse. They state what the turn's own commands and writes show (a command that ran, a file that was written by hand): they never
+ *  guess who typed a command or what the owner meant, and they never stop anything. */
+const gateAutopilot: Gate = (audit) => {
+  const out: string[] = [];
+  const ok = audit.cmds.filter((cmd) => !failedRunOf(audit, cmd));
+  if (autopilotRuns(ok).includes('start')) out.push("⚠ AUTOPILOT START: this turn ran `burhan autopilot start`, which records the owner's advance authorization (WORKFLOW §4 D). It is the owner's command. If the owner did not run it, say so now and stop the run: burhan autopilot stop <run id>.");
+  const hand = [...new Set(audit.written)].filter((file) => file.startsWith(`${AUTOPILOT_DIR}/`) && /\/(run\.json|approvals\.jsonl|decided\.jsonl)$/.test(file));
+  if (hand.length > 0) out.push(`⚠ AUTOPILOT RECORD: ${hand.map((file) => `\`${file}\``).join(', ')} ${hand.length === 1 ? 'was' : 'were'} written by hand this turn. Only burhan autopilot commands write a run's record and its lists; a hand-written record is no authorization. Tell the owner.`);
+  const runs = fenceRuns(audit.ctx.project);
+  if (runs.length > 0) {
+    const broke = fenceBreaks(ok, runs.map((run) => run.branch), [...new Set([...PROTECTED_BRANCHES, ...runs.map((run) => run.base.branch)])]);
+    if (broke.length > 0) out.push(`⚠ AUTOPILOT FENCE: a run is live or has just ended and this turn ran ${broke.slice(0, 5).map((c) => `\`${c}\``).join(', ')}${broke.length > 5 ? ` and ${broke.length - 5} more` : ''}. A run never merges, tags, publishes, force-pushes or works on main or another protected branch (phases/autopilot.md). burhan cannot refuse a plain git or gh command: this is a report. Stop, undo it if you can, and tell the owner.`);
+  }
+  return out;
+};
+
+const gates: Gate[] = [gateA, gateB, gateD, gateE, gateF, gateG, gateI, gateJ, gateH, gateBaseline, gateContract, gateStage, gateDeviation, gateAutopilot];
 
 export const turnAudit: Check = (ctx) => {
   const auditCtx = { ...ctx, env: { ...ctx.env, ...ctx.cfg } };

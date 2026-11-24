@@ -62,6 +62,8 @@ offer it only if they ask. Build its description from the item files with the ki
 Pushing and opening a PR are outward actions: each goes through your permission prompt, never on
 your own judgment.
 
+**Inside a live autopilot run** the owner's authorization covers the push of the run's own branch and one draft pull request, through `burhan autopilot push` and `burhan autopilot pr`, and nothing else: no merge, no tag, no publish, no other ref (phases/autopilot.md).
+
 
 **Handoff.** At a safe boundary, or when a session grows large: update the state file (especially
 *Primary objective* and *Next action*), leave the working tree intact, and continue in a fresh

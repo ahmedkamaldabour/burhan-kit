@@ -299,3 +299,9 @@ R297|phases/stage-story.md|## Owner messages
 R298|hooks/core/gates.txt|TALK TO THE OWNER
 R299|phases/review.md|## How the findings reach the owner
 R300|phases/stage-finish.md|The final summary to the owner
+R301|core|except by an advance authorization recorded by the human
+R302|core|the agent then approves only with `--under autopilot:<run id>`
+R303|phases/autopilot.md|**Nothing is relaxed.**
+R304|phases/autopilot.md|`accepted` is never the agent's
+R305|phases/autopilot.md|**Never, in a run:**
+R306|hooks/core/gates.txt|autopilot: only inside a live advance authorization the owner recorded

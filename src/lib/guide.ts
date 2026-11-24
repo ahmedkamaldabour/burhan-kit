@@ -2,6 +2,7 @@ import type { Io } from '../main.js';
 import { skillFor } from '../hooks/core/item-stage.mjs';
 import { realTarget } from './fs-safe.js';
 import { displayId } from '../hooks/core/item-id.mjs';
+import { liveRuns } from '../hooks/core/autopilot-run.mjs';
 import { appliedSentence } from './deviation.js';
 import { questionLines } from './finding.js';
 import { fullRunFor, fullRunLine } from './full-run.js';
@@ -43,12 +44,16 @@ export function guide(target: string, slug: string | undefined, io: Io, o: { jso
   const advice = skillAdvice(realTarget(target), s, st, route);
   const full = fullRunFor(realTarget(target), process.env, { slug: s, docs: o.docs });
   if (o.json) { io.stdout(`${JSON.stringify({ item: s, route, stage: st.stage, authorized: st.authorized, why: st.why, next: st.next, skill: advice?.skill ?? null, fullRun: full })}\n`); return 0; }
-  const mode = /^- \*\*Mode:\*\*[ \t]*(step|auto)(?![A-Za-z])/m.exec(story ?? '')?.[1];
-  io.stdout(`guide: ${displayId(s)} — ${route || 'no exact route'}${mode ? ` (mode ${mode})` : ''}\n`);
+  const mode = /^- \*\*Mode:\*\*[ \t]*(step|autopilot|auto)(?![A-Za-z])/m.exec(story ?? '')?.[1];
+  // `autopilot` counts only while a live run names the item (phases/autopilot.md): the same reading the session-start hook makes.
+  const run = liveRuns(realTarget(target)).find((r) => r.stories.some((x) => x.id === s && x.state === 'pending'));
+  const modeText = mode === 'autopilot' ? (run === undefined ? ' (mode autopilot, but no live run names this item: it runs as step)' : ` (mode autopilot, run ${run.id})`) : mode ? ` (mode ${mode})` : '';
+  io.stdout(`guide: ${displayId(s)} — ${route || 'no exact route'}${modeText}\n`);
   io.stdout(`stage: ${st.stage}\n`);
   io.stdout(`code edits: ${st.authorized ? 'AUTHORIZED' : 'NOT authorized'} — ${st.why}\n`);
   if (advice !== null) io.stdout(`${skillAdviceLine(advice)}\n`);
   io.stdout(`next: ${st.next}\n`);
+  if (run !== undefined) io.stdout(`autopilot: run ${run.id} is live for this item, authorized by ${run.by}: the agent approves with --under autopilot:${run.id} where next: says --by <owner name>, never merges, tags or publishes, and works on ${run.branch} only\n`);
   // The rows of the Deviations table that the agent applied without asking: the owner sees them here, whatever the stage.
   const applied = plan === null ? null : appliedSentence(plan);
   if (applied !== null) io.stdout(`deviations: ${applied}\n`);

@@ -40,7 +40,7 @@ const section = (s: string, head: string): string => {
 
 test('recommended: installed agent dirs, else claude; fresh projects share work files', () => {
   const t = fresh();
-  assert.deepEqual(recommended(t, home), answers({ docs: { kind: 'shared' } }));
+  assert.deepEqual(recommended(t, home), answers({ docs: { kind: 'shared' }, mode: 'auto' }));
   mkdirSync(join(t, '.codex'));
   assert.deepEqual(recommended(t, home).agents, ['codex']);
   mkdirSync(join(t, '.claude'));

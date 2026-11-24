@@ -48,6 +48,7 @@ export function readAnswers(file: string, lang: Lang): SetupAnswers {
   const suppliedAgents = typeof o.agents === 'string' ? [o.agents] : o.agents;
   const agents = Array.isArray(suppliedAgents) ? suppliedAgents.flatMap((agent) => agent === 'both' ? ['claude', 'codex'] : [agent]) : suppliedAgents;
   if (!Array.isArray(agents) || agents.length === 0 || !agents.every((a) => a === 'claude' || a === 'codex') || new Set(agents).size !== agents.length) throw new BurhanError(m.badAgents);
+  if (o.mode === 'autopilot') throw new BurhanError(m.autopilotNotSetting);
   if (o.mode !== 'step' && o.mode !== 'auto') throw new BurhanError(m.badMode);
   const d = o.docs;
   let docs: DocsChoice;

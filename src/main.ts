@@ -25,6 +25,8 @@ import { findingAdd, findingDecide, findingDecideMany, findingDiscover, findingL
 import { itemFinish } from './lib/item-finish.js';
 import { itemList } from './lib/item-list.js';
 import { itemClose } from './lib/item-close.js';
+import { autopilotDecided, autopilotDone, autopilotPark, autopilotPr, autopilotPush, autopilotReport, autopilotStart, autopilotStatus, autopilotStop } from './lib/autopilot.js';
+import { realRunner, type Runner } from './lib/autopilot-git.js';
 import { itemIdForReport, itemRecordsQuiet, verify } from './lib/verify.js';
 import { guide } from './lib/guide.js';
 import { printAdvice } from './lib/skill-advice.js';
@@ -120,23 +122,41 @@ export const USAGE = `usage: burhan <command> [options]
                        close an item whose story the code already satisfies: the owner's decision (an agent's name is refused), with a written reason kept in <slug>-already-satisfied.md; refused for a plan In progress, Completed, Paused or Superseded
   review add <slug> --kind review|qc|verification --by <who> [--unit N] [--verdict V] [--round N] [--text T]
                        write a review section or report with Performed by in the exact form
-  approve story|plan|qc <slug> --by <name>
-                       write an approval in the exact form and tick its gate (the approval is a person's)
+  approve story|plan|qc <slug> --by <name> | --under autopilot:<run id>
+                       write an approval in the exact form and tick its gate (the approval is a person's; under a live autopilot run the agent writes it with --under, stamped pre-authorized by the owner who started the run)
   deviation add <slug> --unit N --what <t> --where <w> --output <o> [--apply "<why no decision is needed>"]
                        record a step that did not go as the build spec said: the executor stops until the owner decides; with --apply the row is applied at once (a problem that needs no decision: the agent fixes it and reports it)
-  deviation resolve <slug> <n> --approved|--rejected --by <name> [--decision <t>]
-                       write the owner's decision on an open deviation (the decision is a person's)
+  deviation resolve <slug> <n> --approved|--rejected --by <name> | --under autopilot:<run id> [--decision <t>]
+                       write the owner's decision on an open deviation (the decision is a person's; under a run --decision is the agent's recommendation and why, and the choice is listed as autopilot-decided)
   deviation done <slug> <n> --in unit:<N>
                        write where an approved deviation was carried out in its row (your own claim: item finish asks for it, item check reads only its form)
   finding add <slug> --in review:<unit>|qc[:<round>] (--severity <S> --text <t> | --none)
                        add one finding to a review section or QC report (a row of its findings table, with no decision), or write "No findings."
   finding list <slug>  every finding with its decision, and the grouped question for the owner about the ones with none (read-only)
-  finding decide <slug> <n> (--fixed unit:<N>|deviation:<n> | --discovery <file> [--outside <why>] | --accepted <reason>) --by <owner name>
-                       write the owner's decision on one finding (a person's decision; a Critical is never accepted)
+  finding decide <slug> <n> (--fixed unit:<N>|deviation:<n> | --discovery <file> [--outside <why>] | --accepted <reason>) --by <owner name> | --under autopilot:<run id>
+                       write the owner's decision on one finding (a person's decision; a Critical is never accepted; under a run the agent fixes a finding or leaves a non-Critical one to a discovery, and never accepts)
   finding decide <slug> --said <the owner's words> --by <owner name> --entry "<n> fixed unit:<N>|deviation:<n>" | "<n> discovery <file>[ | <why outside>]" | "<n> accepted <reason>" ...
-                       write the owner's answer on several findings in one run, each --entry one finding; the owner's words are kept in every row (the checks of one decision; nothing is written when one entry is refused)
-  finding discover <slug> --by <owner name>
+                       write the owner's answer on several findings in one run, each --entry one finding; the owner's words are kept in every row (the checks of one decision; nothing is written when one entry is refused); under a run, --under autopilot:<run id> stands in place of --said and --by
+  finding discover <slug> --by <owner name> | --under autopilot:<run id>
                        open a discovery file (and its index line) for every finding with no decision, a Critical excepted, and record each as the decision
+  autopilot start --by <owner name> --stories <id,id,…> [--hours N] [--max-items N] [--max-failures N] [--id <run id>]
+                       the owner's advance authorization for one run: records who, which stories, the limits and the deadline under .burhan/local/autopilot/<run id>/, creates the branch autopilot/<run id> and checks it out; the agent never runs it
+  autopilot status [<run id>]
+                       one line per run, or one run in full: standing, limits, stories, the approvals made under the authorization and the choices the agent made (read-only)
+  autopilot stop <run id> [--reason <text>]
+                       the kill switch: creates the file STOP in the run's folder; from then on --under is refused
+  autopilot done <run id> <slug> --commit <sha>
+                       the story is finished (it must be QC PASS or Done (no QC)); the run goes on with the next story
+  autopilot park <run id> <slug> --reason <text>
+                       a problem stops this story only: its plan is set to Paused, a story that depends on it is parked too, and the run counts one failure in a row
+  autopilot decided <run id> --story <slug> --question <q> --options "a | b" --chosen <a> --why <the recommendation> [--ac <AC ids>]
+                       record a choice the agent made with its recommendation (autopilot-decided); the final report lists it
+  autopilot report <run id>
+                       write the final report of the run to report.md in its folder and print the line to read first
+  autopilot push <run id>
+                       push the run's own branch to origin, never forced: the one push a run makes through the kit (refused after the kill switch or the deadline, and when git is on another branch)
+  autopilot pr <run id> [--docs <path>]
+                       open ONE draft pull request for the run with gh (its body is the final report and each finished story's pr-body); without gh it says the pull request was not opened and prints the command; it never merges
   item check <slug> [--docs <path>]
                        check an item's files against the written contract; names every fault (exit 1 only for a file with **Contract:** 1)
   --version | --help
@@ -148,7 +168,7 @@ Without --apply, init, upgrade and uninstall are a dry run: they print what they
 /** The line after a mistake in the command line: the full usage is for --help. */
 const POINTER = 'burhan --help lists every command; burhan <command> --help shows one';
 
-const USAGE_SUBCOMMANDS = ['item', 'state', 'deviation', 'finding', 'review', 'gate', 'memory'];
+const USAGE_SUBCOMMANDS = ['item', 'state', 'deviation', 'finding', 'review', 'gate', 'memory', 'autopilot'];
 
 /** The usage lines of one command, or of one subcommand of it: the entries of `USAGE` itself, so there is one wording and it cannot drift. An entry is a line with two spaces and a
  *  lowercase word, then the lines indented further. null when `USAGE` has no entry for the command. A subcommand that names no entry gives all the entries of the command. */
@@ -177,7 +197,7 @@ function helpText(cmd: string | undefined, rest: string[]): string | null {
 }
 
 /** `seams` are for tests: `unnumberedItems` makes `item new` use the plain slug as the folder name (an item in the older shape), so the tests of the other commands keep their names. */
-export interface Seams { unnumberedItems?: boolean }
+export interface Seams { unnumberedItems?: boolean; /** runs git and gh for the autopilot commands: a test hands one that records the calls, so nothing real is pushed or opened */ runner?: Runner }
 
 export async function runCli(argv: string[], io: Io, setupFilesystem?: SetupFilesystem, seams: Seams = {}): Promise<number> {
   const [cmd, ...rest] = argv;
@@ -309,15 +329,16 @@ export async function runCli(argv: string[], io: Io, setupFilesystem?: SetupFile
         return reviewAdd(at(), positionals[0], values, io);
       }
       case 'approve': {
-        const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, strict: true, options: { docs: { type: 'string' }, by: { type: 'string' } } });
+        const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, strict: true, options: { docs: { type: 'string' }, by: { type: 'string' }, under: { type: 'string' } } });
         if (positionals.length > 2) throw new BurhanError(`unexpected argument: ${positionals[2]}`);
         return advise(approve(at(), positionals[0], positionals[1], values, io), positionals[1], values.docs);
       }
       case 'deviation': {
         const [sub, ...args] = rest;
         if (sub !== 'add' && sub !== 'resolve' && sub !== 'done') throw new BurhanError(`deviation needs a subcommand: add, resolve or done${sub === undefined ? '' : `, not "${sub}"`}`);
-        const { values, positionals } = parseArgs({ args, allowPositionals: true, strict: true, options: { docs: { type: 'string' }, unit: { type: 'string' }, what: { type: 'string' }, where: { type: 'string' }, output: { type: 'string' }, apply: { type: 'string' }, approved: { type: 'boolean' }, rejected: { type: 'boolean' }, by: { type: 'string' }, decision: { type: 'string' }, in: { type: 'string' } } });
+        const { values, positionals } = parseArgs({ args, allowPositionals: true, strict: true, options: { docs: { type: 'string' }, unit: { type: 'string' }, what: { type: 'string' }, where: { type: 'string' }, output: { type: 'string' }, apply: { type: 'string' }, approved: { type: 'boolean' }, rejected: { type: 'boolean' }, by: { type: 'string' }, under: { type: 'string' }, decision: { type: 'string' }, in: { type: 'string' } } });
         if (values.in !== undefined && sub !== 'done') throw new BurhanError('--in is only for deviation done');
+        if (values.under !== undefined && sub !== 'resolve') throw new BurhanError('--under is only for deviation resolve');
         if (positionals.length > (sub === 'add' ? 1 : 2)) throw new BurhanError(`unexpected argument: ${positionals[sub === 'add' ? 1 : 2]}`);
         if (sub === 'add') return deviationAdd(at(), positionals[0], values, io);
         if (sub === 'done') return advise(deviationDone(at(), positionals[0], positionals[1], values, io), positionals[0], values.docs);
@@ -326,9 +347,10 @@ export async function runCli(argv: string[], io: Io, setupFilesystem?: SetupFile
       case 'finding': {
         const [sub, ...args] = rest;
         if (sub !== 'add' && sub !== 'list' && sub !== 'decide' && sub !== 'discover') throw new BurhanError(`finding needs a subcommand: add, list, decide or discover${sub === undefined ? '' : `, not "${sub}"`}`);
-        const { values, positionals } = parseArgs({ args, allowPositionals: true, strict: true, options: { docs: { type: 'string' }, in: { type: 'string' }, severity: { type: 'string' }, text: { type: 'string' }, none: { type: 'boolean' }, by: { type: 'string' }, fixed: { type: 'string' }, discovery: { type: 'string' }, accepted: { type: 'string' }, outside: { type: 'string' }, said: { type: 'string' }, entry: { type: 'string', multiple: true } } });
+        const { values, positionals } = parseArgs({ args, allowPositionals: true, strict: true, options: { docs: { type: 'string' }, in: { type: 'string' }, severity: { type: 'string' }, text: { type: 'string' }, none: { type: 'boolean' }, by: { type: 'string' }, fixed: { type: 'string' }, discovery: { type: 'string' }, accepted: { type: 'string' }, outside: { type: 'string' }, said: { type: 'string' }, entry: { type: 'string', multiple: true }, under: { type: 'string' } } });
         if (positionals.length > (sub === 'decide' ? 2 : 1)) throw new BurhanError(`unexpected argument: ${positionals[sub === 'decide' ? 2 : 1]}`);
         if ((values.said !== undefined || values.entry !== undefined) && sub !== 'decide') throw new BurhanError('--said and --entry are only for finding decide');
+        if (values.under !== undefined && sub !== 'decide' && sub !== 'discover') throw new BurhanError('--under is only for finding decide and finding discover');
         if (sub === 'add') return findingAdd(at(), positionals[0], values, io);
         if (sub === 'list') return findingList(at(), positionals[0], values, io);
         if (values.said !== undefined || values.entry !== undefined) {
@@ -338,6 +360,27 @@ export async function runCli(argv: string[], io: Io, setupFilesystem?: SetupFile
         }
         if (sub === 'discover') return findingDiscover(at(), positionals[0], values, io);
         return findingDecide(at(), positionals[0], positionals[1], values, io);
+      }
+      case 'autopilot': {
+        const [sub, ...args] = rest;
+        const own: Record<string, string[]> = {
+          start: ['docs', 'by', 'stories', 'id', 'hours', 'max-items', 'max-failures'], status: [], stop: ['reason'], done: ['commit', 'docs'], park: ['reason', 'docs'],
+          decided: ['story', 'question', 'options', 'chosen', 'why', 'ac', 'docs'], report: ['docs'], push: [], pr: ['docs'],
+        };
+        if (sub === undefined || !Object.hasOwn(own, sub)) throw new BurhanError(`autopilot needs a subcommand: ${Object.keys(own).join(', ')}${sub === undefined ? '' : `, not "${sub}"`}`);
+        const { values, positionals } = parseArgs({ args, allowPositionals: true, strict: true, options: { docs: { type: 'string' }, by: { type: 'string' }, stories: { type: 'string' }, id: { type: 'string' }, hours: { type: 'string' }, 'max-items': { type: 'string' }, 'max-failures': { type: 'string' }, reason: { type: 'string' }, commit: { type: 'string' }, story: { type: 'string' }, question: { type: 'string' }, options: { type: 'string' }, chosen: { type: 'string' }, why: { type: 'string' }, ac: { type: 'string' } } });
+        for (const name of Object.keys(values)) if (!own[sub]!.includes(name)) throw new BurhanError(`--${name} is not an option of autopilot ${sub}`);
+        const arity = { start: 0, status: 1, stop: 1, done: 2, park: 2, decided: 1, report: 1, push: 1, pr: 1 }[sub as 'start']; // the most positionals the subcommand takes
+        if (positionals.length > arity) throw new BurhanError(`unexpected argument: ${positionals[arity]}`);
+        if (sub === 'start') return autopilotStart(at(), { by: values.by, stories: values.stories, id: values.id, hours: values.hours, maxItems: values['max-items'], maxFailures: values['max-failures'], docs: values.docs }, io, seams.runner ?? realRunner);
+        if (sub === 'status') return autopilotStatus(at(), positionals[0], io);
+        if (sub === 'stop') return autopilotStop(at(), positionals[0], { reason: values.reason }, io);
+        if (sub === 'done') return autopilotDone(at(), positionals[0], positionals[1], { commit: values.commit, docs: values.docs }, io, seams.runner ?? realRunner);
+        if (sub === 'park') return autopilotPark(at(), positionals[0], positionals[1], { reason: values.reason, docs: values.docs }, io);
+        if (sub === 'decided') return autopilotDecided(at(), positionals[0], { story: values.story, question: values.question, options: values.options, chosen: values.chosen, why: values.why, ac: values.ac, docs: values.docs }, io);
+        if (sub === 'push') return autopilotPush(at(), positionals[0], io, seams.runner ?? realRunner);
+        if (sub === 'pr') return autopilotPr(at(), positionals[0], { docs: values.docs }, io, seams.runner ?? realRunner);
+        return autopilotReport(at(), positionals[0], { docs: values.docs }, io);
       }
       case 'gate': {
         const [sub, ...args] = rest;

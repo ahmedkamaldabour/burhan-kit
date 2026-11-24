@@ -18,10 +18,10 @@ export const PRIVATE_DISCOVERY = '.burhan/discovery';
 export const SHARED_DOCS = 'docs/burhan/work';
 export const SHARED_DISCOVERY = 'docs/burhan/discovery';
 
-/** Fresh projects use the agents already present (else claude), pause after each part, and share task artifacts with the team. */
+/** Fresh projects use the agents already present (else claude), show the plan once and continue until it is ready to commit (auto: the owner's decision of 2026-11-24), and share task artifacts with the team. A project that already has a mode keeps it (`currentAnswers`). */
 export function recommended(target: string, _home: string): SetupAnswers {
   const found = AGENTS.filter((a) => existsSync(join(target, `.${a}`)));
-  return { agents: found.length ? [...found] : ['claude'], mode: 'step', docs: { kind: 'shared' }, lang: 'en', ...(found.length > 1 ? { reviewer: 'other' as const } : {}) };
+  return { agents: found.length ? [...found] : ['claude'], mode: 'auto', docs: { kind: 'shared' }, lang: 'en', ...(found.length > 1 ? { reviewer: 'other' as const } : {}) };
 }
 
 /** AC-17: the answers an existing install already stands for (the team config is the truth); null when burhan is not installed. */

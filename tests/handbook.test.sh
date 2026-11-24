@@ -42,7 +42,7 @@ for f in "$EN" "$AR"; do
   check "page: $f has an A4 print stylesheet" "$body" has '@page{size:A4'
   check "page: $f has dark colours" "$body" has 'prefers-color-scheme:dark'
   n="$(words "$f")"
-  check "size: $f has 1500 to 4000 words (words: $n)" "$([ "$n" -ge 1500 ] && [ "$n" -le 4000 ] && echo yes)" has yes
+  check "size: $f has 1500 to 4600 words (words: $n)" "$([ "$n" -ge 1500 ] && [ "$n" -le 4600 ] && echo yes)" has yes
   n="$(count "$f" 'class="source"')"
   check "page: $f has at least 8 source lines (count: $n)" "$([ "$n" -ge 8 ] && echo yes)" has yes
 

@@ -6,12 +6,12 @@ every supported agent, from one shared core. They are configured only through `w
 
 | Hook | Moment | What it does |
 |---|---|---|
-| `session-gates` | session start (incl. after compaction) | Re-injects the gates; prints the state file's `Now` section |
+| `session-gates` | session start (incl. after compaction) | Re-injects the gates; prints the state file's `Now` section; names a live autopilot run and its record |
 | `prompt-router` | user prompt | Suggests the phase/skill for the request (max 2 lines; matches English and Arabic keywords); a separate baseline reminder (project not understood yet / baseline is a draft) is printed outside that cap; one more line, also outside the cap, names the burhan skill to invoke before the item's next phase (read from the item's story and plan files, not from your words) |
 | `pre-commit-check` | before `git commit` | **Runs** the fast check and reports the measured result + the a/b/c checkpoint |
 | `pre-edit-skill` | before a file write (Claude Code, Codex `apply_patch`) | Before a new story or plan, a review file or a code file is written without its skill (burhan-story, burhan-plan, burhan-review, burhan-build), says so once per session and item; it never blocks and says nothing to a subagent. A write of the state file also takes the baseline below and, for a whole-file write, can warn (next paragraph) |
 | `post-edit-reminder` | after a file edit | Test-first reminder; sensitive-path note; after a write of the state file, saves its `Now` list (see "Two sessions, one state file") |
-| `turn-audit` | end of turn | Flags: unverified "done" (no passing evidence command after the last code edit), state file not updated, state file over budget, contradictory status in an item file, phase skill not used, code written during read-only work, a QC report without **Performed by** or written in the same turn as code, the BASELINE GATE (a story or code written while a project with code has no Approved or Waived baseline) |
+| `turn-audit` | end of turn | Flags: unverified "done" (no passing evidence command after the last code edit), state file not updated, state file over budget, contradictory status in an item file, phase skill not used, code written during read-only work, a QC report without **Performed by** or written in the same turn as code, the BASELINE GATE (a story or code written while a project with code has no Approved or Waived baseline), the autopilot reports (a turn that ran `burhan autopilot start`, a run's record written by hand, and while a run is live a push of another ref, a force push, a merge, a tag, a publish or a checkout of a protected branch: reported, never refused) |
 
 **Two sessions, one state file.** The turn-end warning "You removed the `<slug>` block — another session
 (active … ago) is working on it" compares the state file's `Now` list just before this session's own first write

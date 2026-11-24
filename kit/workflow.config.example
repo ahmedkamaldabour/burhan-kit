@@ -67,6 +67,7 @@ WF_ITEM_CONTRACT="on"
 # ---- Autonomy mode (phases/stage-build.md · Modes) ------------------------------------------
 # Where burhan's flow stops for the human — not the agent's permission mode. step | auto.
 # The commit checkpoint always stops. A per-route default overrides it, e.g. WF_MODE_BUG_BOUNDED=auto
+# `autopilot` is never a value here: it exists only inside a run the owner starts with `burhan autopilot start` (phases/autopilot.md); written here it is read as step.
 WF_MODE_DEFAULT="step"
 
 # ---- How the agent talks to you (WORKFLOW §4 · E) -------------------------------------------

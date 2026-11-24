@@ -1,7 +1,8 @@
-import { accessSync, constants, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { accessSync, constants, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import type { Io } from '../main.js';
-import { person } from './approve.js';
+import { actor } from './approve.js';
+import { approvalLine, logBefore, underRefusal } from './autopilot-under.js';
 import { readProjectConfig } from './config.js';
 import { BurhanError } from './errors.js';
 import { putFile, realTarget } from './fs-safe.js';
@@ -171,10 +172,11 @@ function resolveDecision(project: string, dir: string, s: string, f: Finding, id
 /** `burhan finding decide <slug> <n> --fixed unit:<N>|deviation:<n> | --discovery <file> [--outside <why>] | --accepted <reason> --by <owner name>`: the owner's decision on one finding,
  *  written in its row as the decision, its pointer or reason, and `<name> · <date>`. The command checks that the pointer exists (a sub-unit of the plan, an approved Deviations row, a discovery
  *  file); it cannot judge whether the finding is in scope: that is the owner's choice of decision. A Critical is never accepted; a decision is not overwritten. */
-export function findingDecide(root: string, slug: string | undefined, id: string | undefined, o: { fixed?: string; discovery?: string; accepted?: string; outside?: string; by?: string; docs?: string }, io: Io): number {
+export function findingDecide(root: string, slug: string | undefined, id: string | undefined, o: { fixed?: string; discovery?: string; accepted?: string; outside?: string; by?: string; under?: string; docs?: string }, io: Io): number {
   const project = realTarget(root);
   const { slug: s, dir } = itemFolder(docsLocation(root, o.docs).abs, slug, 'finding decide');
-  const by = person(o.by, 'decides');
+  const act = actor(root, s, o, 'decides');
+  const by = act.name;
   if ([o.fixed, o.discovery, o.accepted].filter((x) => x !== undefined).length !== 1) throw new BurhanError('finding decide needs exactly one of --fixed, --discovery or --accepted');
   if (id === undefined || !/^\d+$/.test(id)) throw new BurhanError('finding decide needs the finding number: finding decide <slug> <n> --fixed|--discovery|--accepted ... --by <name>');
   const all = readItemFindings(dir, s);
@@ -182,10 +184,13 @@ export function findingDecide(root: string, slug: string | undefined, id: string
   if (f === undefined) throw new BurhanError(`the item has no finding #${id} that is read (burhan finding list ${s} shows the findings and any malformed row)${linkedReviewFiles(dir, s).length > 0 ? `; ${linkedReviewFiles(dir, s).join(', ')} is a link and is not read` : ''}`);
   if (f.decision !== '') throw new BurhanError(`finding #${id} is already decided (${f.decision}: ${f.pointer}); a decision is not overwritten`);
   const { decision, pointer } = resolveDecision(project, dir, s, f, id, o);
+  if (act.under !== null) underRefusal(f, decision);
   const text = readOr(join(dir, f.file));
   if (text === null) throw new BurhanError(`${f.file} cannot be read`);
   assertInside(project, join(dir, f.file));
-  putFile(join(dir, f.file), withDecision(text, f, decision, pointer, `${by} · ${today()}`));
+  // The run's line first (logBefore): a row that stands always has its line, and a row that cannot be written leaves none.
+  const undo = act.under === null ? null : logBefore(act.under, [approvalLine(act.under, s, `finding decide #${id} ${decision}`)]);
+  try { putFile(join(dir, f.file), withDecision(text, f, decision, pointer, `${by} · ${today()}`)); } catch (e) { undo?.(); throw e; }
   const left = all.findings.filter((x) => x.decision === '' && x.id !== f.id).length;
   io.stdout(`finding decide: #${id} ${f.severity} decided ${decision} (${pointer}) by ${by}. ${left === 0 ? 'Every finding has a decision now.' : `${left} finding${left === 1 ? ' has' : 's have'} no decision yet.`}\n`);
   return 0;
@@ -219,12 +224,15 @@ function parseEntry(raw: string, at: number): Entry {
  *  Every entry is read and checked as `finding decide` checks one, every file is read, changed in memory and checked as writable, and only then is the first row written: a refused entry (an unknown or decided finding, a number
  *  twice, a missing pointer, a Critical accepted, an empty or over-long quote, an agent's name as the person) writes nothing and is named. Each row keeps the owner's words after its pointer. It is the agent writing the owner's
  *  decision (WORKFLOW §4 D stays a written rule); the words are the agent's quote and nothing here can show that the owner wrote them. */
-export function findingDecideMany(root: string, slug: string | undefined, o: { said?: string; entry?: string[]; by?: string; docs?: string }, io: Io): number {
+export function findingDecideMany(root: string, slug: string | undefined, o: { said?: string; entry?: string[]; by?: string; under?: string; docs?: string }, io: Io): number {
   const project = realTarget(root);
   const { slug: s, dir } = itemFolder(docsLocation(root, o.docs).abs, slug, 'finding decide');
-  const by = person(o.by, 'decides');
-  const said = oneLine(o.said, '--said');
-  if (!/[\p{L}\p{N}]/u.test(said)) throw new BurhanError(`--said is needed: the owner's own words that gave these decisions, quoted (finding decide ${s} --said "<the owner's words>" --by <name> --entry "<n> fixed unit:<N>" …)`);
+  const act = actor(root, s, o, 'decides');
+  const by = act.name;
+  // Under an authorization there are no owner's words to quote: the rows say they were decided by policy under the run.
+  if (act.under !== null && o.said !== undefined) throw new BurhanError('--said is the owner\'s own words, and under an autopilot run there are none: leave it out');
+  const said = act.under === null ? oneLine(o.said, '--said') : '';
+  if (act.under === null && !/[\p{L}\p{N}]/u.test(said)) throw new BurhanError(`--said is needed: the owner's own words that gave these decisions, quoted (finding decide ${s} --said "<the owner's words>" --by <name> --entry "<n> fixed unit:<N>" …)`);
   if (Array.from(said).length > SAID_MAX) throw new BurhanError(`--said is at most ${SAID_MAX} characters: quote the part of the owner's answer that gives these decisions`);
   const raw = o.entry ?? [];
   if (raw.length === 0) throw new BurhanError(`finding decide ${s} --said "<words>" needs at least one --entry "<n> fixed unit:<N>", "<n> discovery <file>" or "<n> accepted <reason>"`);
@@ -241,6 +249,7 @@ export function findingDecideMany(root: string, slug: string | undefined, o: { s
     if (f.decision !== '') throw new BurhanError(`${named}: finding #${e.n} is already decided (${f.decision}: ${f.pointer}); a decision is not overwritten`);
     try {
       const d = resolveDecision(project, dir, s, f, String(e.n), { fixed: e.kind === 'fixed' ? e.value : undefined, discovery: e.kind === 'discovery' ? e.value : undefined, accepted: e.kind === 'accepted' ? e.value : undefined, outside: e.outside });
+      if (act.under !== null) underRefusal(f, d.decision);
       return { f, decision: d.decision, pointer: d.pointer };
     } catch (err) {
       throw err instanceof BurhanError ? new BurhanError(`${named}: ${err.message}`) : err;
@@ -253,11 +262,13 @@ export function findingDecideMany(root: string, slug: string | undefined, o: { s
   for (const file of new Set(todo.map((t) => t.f.file))) {
     let text = readOr(join(dir, file));
     if (text === null) throw new BurhanError(`${file} cannot be read`);
-    for (const t of todo.filter((x) => x.f.file === file)) text = withDecision(text, t.f, t.decision, `${t.pointer}${OWNER_SAID}"${quote}"`, stamp);
+    for (const t of todo.filter((x) => x.f.file === file)) text = withDecision(text, t.f, t.decision, `${t.pointer}${act.under === null ? `${OWNER_SAID}"${quote}"` : ` — by policy, ${by}`}`, stamp);
     assertInside(project, join(dir, file));
     try { accessSync(join(dir, file), constants.W_OK); } catch { throw new BurhanError(`${file} cannot be written: finding decide wrote nothing`); }
     next.set(file, text);
   }
+  // The run's line first (logBefore); when a write then fails it is voided, and what was written is put back.
+  const undo = act.under === null ? null : logBefore(act.under, [approvalLine(act.under, s, `finding decide ${todo.map((t) => `#${t.f.id}`).join(' ')}`)]);
   const done: { path: string; was: string }[] = [];
   try {
     for (const [file, text] of next) {
@@ -266,12 +277,13 @@ export function findingDecideMany(root: string, slug: string | undefined, o: { s
       putFile(path, text);
     }
   } catch (e) {
+    undo?.();
     for (const d of done.reverse()) { try { putFile(d.path, d.was); } catch { /* best effort: the next line says what happened */ } }
     throw new BurhanError(`finding decide could not write everything (${e instanceof Error ? e.message : String(e)}): what it had written was put back`);
   }
   const tally = (['fixed', 'discovery', 'accepted'] as const).map((k) => ({ k, c: todo.filter((t) => t.decision === k).length })).filter((x) => x.c > 0).map((x) => `${x.c} ${x.k}`).join(', ');
   const left = all.findings.filter((x) => x.decision === '' && !first.has(x.id)).length;
-  io.stdout(`finding decide: ${todo.length} finding${todo.length === 1 ? '' : 's'} decided by ${by} (${tally}) from the owner's words: "${quote}". ${left === 0 ? 'Every finding has a decision now.' : `${left} finding${left === 1 ? ' has' : 's have'} no decision yet.`}\n`);
+  io.stdout(`finding decide: ${todo.length} finding${todo.length === 1 ? '' : 's'} decided by ${by} (${tally})${act.under === null ? ` from the owner's words: "${quote}"` : ' by policy'}. ${left === 0 ? 'Every finding has a decision now.' : `${left} finding${left === 1 ? ' has' : 's have'} no decision yet.`}\n`);
   for (const t of todo) io.stdout(`  #${t.f.id} ${t.f.severity} → ${t.decision} (${t.pointer})\n`);
   return 0;
 }
@@ -294,11 +306,12 @@ function discoveryText(template: string, f: Finding, slug: string, docsRel: stri
 /** `burhan finding discover <slug> --by <owner name>`: for every finding with no decision (a Critical excepted: it is decided one by one) opens a discovery file from templates/discovery.md
  *  (status Planned, the finding's text and place), adds its line to the discovery index, and records the finding as `discovery` with that file. It never overwrites a discovery file: if one
  *  of the names is taken it refuses before it writes anything. It runs only when the owner asked for it; it is the open form of "ignored means a discovery". */
-export function findingDiscover(root: string, slug: string | undefined, o: { by?: string; docs?: string }, io: Io): number {
+export function findingDiscover(root: string, slug: string | undefined, o: { by?: string; under?: string; docs?: string }, io: Io): number {
   const project = realTarget(root);
   const docs = docsLocation(root, o.docs);
   const { slug: s, dir } = itemFolder(docs.abs, slug, 'finding discover');
-  const by = person(o.by, 'decides');
+  const act = actor(root, s, o, 'decides');
+  const by = act.name;
   const open = readItemFindings(dir, s).findings.filter((f) => f.decision === '');
   const todo = open.filter((f) => f.severity !== 'Critical');
   const critical = open.filter((f) => f.severity === 'Critical');
@@ -315,7 +328,7 @@ export function findingDiscover(root: string, slug: string | undefined, o: { by?
     assertInside(project, join(folder, m.name));
     if (existsSync(join(folder, m.name))) throw new BurhanError(`the discovery file ${shown}/${m.name} already exists: finding discover never overwrites one, and wrote nothing (decide finding #${m.f.id} with --discovery ${m.name}, or move the file)`);
   }
-  const texts = made.map((m) => ({ ...m, text: discoveryText(template, m.f, s, docs.rel, by, date) }));
+  const texts = made.map((m) => ({ ...m, text: discoveryText(template, m.f, s, docs.rel, act.under === null ? by : `autopilot run ${act.under.run.id}`, date) }));
   if (existsSync(folder) && !statSync(folder).isDirectory()) throw new BurhanError(`the discovery folder ${rel} is not a folder: finding discover wrote nothing`);
   const indexFile = join(folder, 'README.md');
   const had = readOr(indexFile);
@@ -333,15 +346,20 @@ export function findingDiscover(root: string, slug: string | undefined, o: { by?
     try { accessSync(join(dir, file), constants.W_OK); } catch { throw new BurhanError(`${file} cannot be written: finding discover wrote nothing`); }
     reviews.push({ path: join(dir, file), text });
   }
-  mkdirSync(folder, { recursive: true });
+  // The run's line first (logBefore), and only then the folder: a log that cannot be written leaves no folder behind. When a write then fails the line is voided, what was written is put back, and a folder this command made is removed again.
+  const undo = act.under === null ? null : logBefore(act.under, [approvalLine(act.under, s, `finding discover ${texts.map((t) => `#${t.f.id}`).join(' ')}`)]);
+  const madeFolder = !existsSync(folder);
   const done: { path: string; was: string | null }[] = [];
   const put = (path: string, text: string): void => { done.push({ path, was: readOr(path) }); putFile(path, text); };
   try {
+    mkdirSync(folder, { recursive: true });
     for (const m of texts) put(join(folder, m.name), m.text);
     put(indexFile, indexText);
     for (const r of reviews) put(r.path, r.text);
   } catch (e) {
+    undo?.();
     for (const d of done.reverse()) { try { if (d.was === null) rmSync(d.path, { force: true }); else putFile(d.path, d.was); } catch { /* best effort: the next lines say what happened */ } }
+    if (madeFolder) { try { rmdirSync(folder); } catch { /* not empty: something else is in it, so it stays */ } }
     throw new BurhanError(`finding discover could not write everything (${e instanceof Error ? e.message : String(e)}): what it had written was put back`);
   }
   io.stdout(`finding discover: ${texts.length} discovery file${texts.length === 1 ? '' : 's'} opened in ${shown}/ and recorded as the decision of ${by}\n`);

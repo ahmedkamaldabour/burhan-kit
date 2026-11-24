@@ -13,18 +13,32 @@ import { latestQcFile } from './items.js';
 import { readProjectConfig } from './config.js';
 import { docsLocation } from './status.js';
 import { retireIntakeFor } from './state-set.js';
+import { approvalLine, logBefore, underRun, type Under } from './autopilot-under.js';
+import { squashed } from '../hooks/core/autopilot-run.mjs';
 
 // A name that starts like a model or a tool is not a person (a known limit: it cannot list every spelling, and it refuses a person called "Claude Monet").
 const AGENT_NAME = /^(claude|codex|haiku|sonnet|opus|fable|gpt|chatgpt|gemini|copilot|grok|anthropic|openai|llama|deepseek|cursor|agent|ai|assistant|bot|burhan|model|me|human)(?!\p{L})/iu;
 // A model or tool name that is not also a common given name, as any word of the name ("Ahmed Claude") is not a person either (the words that name a model or a tool only).
 const MODEL_WORD = /(^|[^\p{L}])(claude|codex|haiku|sonnet|gpt|chatgpt|copilot|anthropic|openai|deepseek)(?!\p{L})/iu;
 
+// What an autopilot run writes where a name stood (`pre-authorized by <owner> in run <id>`): only the commands write it, under --under; no `--by` may carry its word, in any spelling or place.
+const stampWord = (text: string): boolean => squashed(text).includes('preauthorized');
+
 /** The approval (or, with `verb`, the decision) is a person's: a name, not an agent's, a placeholder, or a separator. */
 export function person(by: string | undefined, verb = 'approves'): string {
   if (by === undefined || by.trim() === '') throw new BurhanError(`--by is needed: the name of the person who ${verb}`);
   const name = oneLine(by, '--by');
+  if (stampWord(name)) throw new BurhanError(`--by must be the name of the person who ${verb}: "pre-authorized …" is the stamp of an autopilot run, which the commands write under --under autopilot:<run id> and nobody types as a name`);
   if (!/\p{L}/u.test(name) || /[<>·]/.test(name) || AGENT_NAME.test(name) || MODEL_WORD.test(name)) throw new BurhanError(`--by must be the name of the person who ${verb} (not an agent, a placeholder or a separator): "${name}"`);
   return name;
+}
+
+/** Who gives an approval or a decision: a person named with `--by`, or the owner's advance authorization named with `--under autopilot:<run id>`. `name` is what the row carries where a name stood. */
+export interface Actor { name: string; under: Under | null }
+export function actor(target: string, item: string, o: { by?: string; under?: string; docs?: string }, verb = 'approves'): Actor {
+  if (o.under === undefined) return { name: person(o.by, verb), under: null };
+  const under = underRun(target, item, o);
+  return { name: under.stamp, under };
 }
 
 /** The text with `line` added after the first real (not fenced) line that starts with `after`; null when there is none. */
@@ -38,11 +52,12 @@ function insertAfter(text: string, after: RegExp, line: string): string | null {
 }
 
 /** `burhan approve story|plan|qc <slug> --by <name>`: writes the approval in the exact form the checks read, and ticks the matching gate. */
-export function approve(target: string, what: string | undefined, slug: string | undefined, o: { by?: string; docs?: string }, io: Io): number {
+export function approve(target: string, what: string | undefined, slug: string | undefined, o: { by?: string; under?: string; docs?: string }, io: Io): number {
   if (what !== 'story' && what !== 'plan' && what !== 'qc') throw new BurhanError('approve needs story, plan or qc: approve <story|plan|qc> <slug> --by <name>');
   const project = realTarget(target);
   const { slug: s, dir } = itemFolder(docsLocation(target, o.docs).abs, slug, 'approve');
-  const by = person(o.by);
+  const act = actor(target, s, o);
+  const by = act.name;
   const date = today();
   const planFile = planPath(dir, s);
   const plan = readOr(planFile);
@@ -57,7 +72,9 @@ export function approve(target: string, what: string | undefined, slug: string |
     const updated = setFieldLine(story, 'Status', `Approved — ${by} · ${date}`);
     if (updated === null) throw new BurhanError('the story has no **Status:** line that is read: run burhan item check');
     assertInside(project, path);
-    putFile(path, updated);
+    // The run's line first: a row that stands always has its line, and a row that cannot be written leaves none (logBefore).
+    const undo = act.under === null ? null : logBefore(act.under, [approvalLine(act.under, s, 'approve story')]);
+    try { putFile(path, updated); } catch (e) { undo?.(); throw e; }
     if (plan !== null) { assertInside(project, planFile); putFile(planFile, tickMatching(plan, /^Story approved/i)); }
     io.stdout(`approve: story approved by ${by}\n`);
     const moved = retireIntakeFor(project, s);
@@ -90,8 +107,11 @@ export function approve(target: string, what: string | undefined, slug: string |
     const approvedText = tickMatching(setFieldLine(lines.join('\n'), 'Overall status', 'Approved') ?? plan, /^Plan approved/i);
     // The fingerprint of what the executor follows, so the turn-end audit can tell a later edit of those parts from a status change.
     const updated = insertAfter(approvedText, /^- \*\*Overall status:\*\*/, `- **Executable parts:** ${executableHash(approvedText)}`) ?? approvedText;
+    // Under an authorization the plan says so: its Status carries no name, so the proof that travels with the item is this line.
+    const stamped = act.under === null ? updated : insertAfter(updated, /^- \*\*Overall status:\*\*/, `- **Approved under:** ${by} · ${date}`) ?? updated;
     assertInside(project, planFile);
-    putFile(planFile, updated);
+    const undo = act.under === null ? null : logBefore(act.under, [approvalLine(act.under, s, 'approve plan')]);
+    try { putFile(planFile, stamped); } catch (e) { undo?.(); throw e; }
     io.stdout(`approve: plan approved by ${by}; its Draft sub-units are now ${RUNGS[1][1]}\n`);
     return 0;
   }
@@ -111,7 +131,8 @@ export function approve(target: string, what: string | undefined, slug: string |
   const updated = setFieldLine(qc, 'Accepted by', accepted) ?? insertAfter(qc, /\*\*Verdict:\*\*/, `- **Accepted by:** ${accepted}`);
   if (updated === null) throw new BurhanError('the QC report has no **Verdict:** line that is read: run burhan item check');
   assertInside(project, qcFile);
-  putFile(qcFile, updated);
+  const undo = act.under === null ? null : logBefore(act.under, [approvalLine(act.under, s, 'approve qc')]);
+  try { putFile(qcFile, updated); } catch (e) { undo?.(); throw e; }
   if (plan !== null) { assertInside(project, planFile); putFile(planFile, tickMatching(plan, /^QC/i)); }
   io.stdout(`approve: ${relative(target, qcFile).split('\\').join('/')} accepted by ${by}\n`);
   return 0;

@@ -13,9 +13,9 @@ export const QUESTIONS: Record<Lang, Question[]> = {
       { value: 'codex', label: 'Codex', hint: 'works after you trust its hooks inside Codex; its sandbox may stop burhan writing the .codex/ folder, and you then run one command yourself' },
       { value: 'both', label: 'Both' },
     ] },
-    { id: 'mode', ask: 'When should the agent come back to you?', options: [
-      { value: 'step', label: 'Show me the plan, then pause after each part', hint: 'recommended' },
-      { value: 'auto', label: "Show me the plan once, then continue until it's ready to commit" },
+    { id: 'mode', ask: 'When should the agent come back to you? There are three modes; the third, autopilot, is closed here: you list one or more stories in the order you want, answer all their questions once, and start the run with one command in your name; the agent then continues through them without stopping and without asking for approvals, on its own branch with a draft pull request, and never merges or publishes. Use it on request, case by case.', options: [
+      { value: 'step', label: 'Show me the plan, then pause after each part' },
+      { value: 'auto', label: "Show me the plan once, then continue until it's ready to commit; it stops only for a problem that needs your decision", hint: 'recommended' },
     ] },
     { id: 'docs', ask: "Where should burhan save each task's story, plan and reviews?", options: [
       { value: 'shared', label: 'In git, for the team — docs/burhan/work/', hint: 'recommended' },
@@ -33,9 +33,9 @@ export const QUESTIONS: Record<Lang, Question[]> = {
       { value: 'codex', label: 'Codex', hint: 'بيشتغل بعد ما توافق على الـ hooks بتاعته جوّه Codex؛ ولو الـ sandbox منعه يكتب في .codex/ هتشغّل أمر واحد بنفسك' },
       { value: 'both', label: 'الاتنين' },
     ] },
-    { id: 'mode', ask: 'الـ agent يرجعلك إمتى؟', options: [
-      { value: 'step', label: 'وريني الخطة، وبعدين استنّى بعد كل جزء', hint: 'مقترح' },
-      { value: 'auto', label: 'وريني الخطة مرة واحدة، وبعدين كمّل لحد ما الشغل يبقى جاهز للـ commit' },
+    { id: 'mode', ask: 'الـ agent يرجعلك إمتى؟ فيه تلات أوضاع؛ التالت، autopilot، مقفول هنا: إنت بتكتب story أو أكتر بالترتيب اللي عايزه، وبتجاوب على كل أسئلتها مرة واحدة، وبتبدأ الـ run بأمر واحد باسمك؛ والـ agent بعدها بيكمّل فيها من غير ما يقف ومن غير ما يطلب موافقات، على branch بتاعه مع draft pull request، وعمره ما بيعمل merge أو publish. استخدمه لما تطلبه، حالة بحالة.', options: [
+      { value: 'step', label: 'وريني الخطة، وبعدين استنّى بعد كل جزء' },
+      { value: 'auto', label: 'وريني الخطة مرة واحدة، وبعدين كمّل لحد ما الشغل يبقى جاهز للـ commit؛ وبيقف بس لمشكلة محتاجة قرارك', hint: 'مقترح' },
     ] },
     { id: 'docs', ask: 'burhan يحفظ الـ story والخطة والـ reviews بتاعة كل مهمة فين؟', options: [
       { value: 'shared', label: 'في git للفريق — docs/burhan/work/', hint: 'مقترح' },
@@ -114,6 +114,7 @@ export interface Messages {
     conflictingFlags(first: string, second: string): string;
     badAgents: string;
     badMode: string;
+    autopilotNotSetting: string;
     badDocs: string;
     badDiscovery: string;
     badLang: string;
@@ -221,6 +222,7 @@ const en: Messages = {
     conflictingFlags: (first, second) => `${first} cannot be used with ${second}`,
     badAgents: 'agents must be "claude", "codex", or "both", or a non-empty list of "claude" and/or "codex"',
     badMode: 'mode must be "step" or "auto"',
+    autopilotNotSetting: 'mode "autopilot" is not a setup choice: it is a request to run chosen stories in order without stopping, started case by case with `burhan autopilot start --by <your name> --stories <ids>`; use "step" or "auto" here',
     badDocs: 'docs must be "private" or "shared", {"kind":"private"} or {"kind":"shared"}, or {"kind":"custom","path":"<folder inside the project>"}',
     badDiscovery: 'discovery must be "beside", {"kind":"beside"}, or {"kind":"custom","path":"<folder inside the project>"}',
     badLang: 'lang must be "en" or "ar"',
@@ -343,6 +345,7 @@ const ar: Messages = {
     conflictingFlags: (first, second) => `مينفعش تستخدم ${first} مع ${second}`,
     badAgents: 'agents لازم تبقى "claude" أو "codex" أو "both"، أو list مش فاضية فيها "claude" و/أو "codex"',
     badMode: 'mode لازم يبقى "step" أو "auto"',
+    autopilotNotSetting: 'mode "autopilot" مش اختيار في الـ setup: هو طلب بتشغّل بيه stories محددة بالترتيب من غير وقفات، وبيبدأ حالة بحالة بـ `burhan autopilot start --by <اسمك> --stories <ids>`؛ استخدم "step" أو "auto" هنا',
     badDocs: 'docs لازم يبقى "private" أو "shared"، أو {"kind":"private"} أو {"kind":"shared"}، أو {"kind":"custom","path":"<فولدر جوّه المشروع>"}',
     badDiscovery: 'discovery لازم يبقى "beside" أو {"kind":"beside"} أو {"kind":"custom","path":"<فولدر جوّه المشروع>"}',
     badLang: 'lang لازم يبقى "en" أو "ar"',

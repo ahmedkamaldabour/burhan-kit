@@ -73,6 +73,18 @@ test('set does not touch a block that is not under Now', async () => {
   assert.equal(state(dir), text);
 });
 
+test('set refuses the label Mode (any case) with a pointer to where a mode is written, writes nothing, and other labels still work (discovery 2026-11-25, owner: fix in 027)', async () => {
+  const dir = setup();
+  for (const label of ['Mode', 'mode', 'MODE']) {
+    const r = await cli(dir, ['state', 'set', 'alpha', label, 'autopilot']);
+    assert.equal(r.code, 2, label);
+    assert.match(r.err, /^burhan: the mode is not a line of its own: .*\*\*Mode:\*\* line of the story and in the Route line.*`burhan autopilot start`/, label);
+    assert.equal(state(dir), FILE, label);
+  }
+  assert.equal((await cli(dir, ['state', 'set', 'alpha', 'Next action', 'two'])).code, 0);
+  assert.match(state(dir), /- \*\*Next action:\*\* two/);
+});
+
 test('show prints a block and the list and writes nothing', async () => {
   const dir = setup();
   const one = await cli(dir, ['state', 'show', 'beta']);

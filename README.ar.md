@@ -61,7 +61,7 @@ agent  **Route:** feature / bounded. It's one pure function with no scope escala
 
 ## أول مهمة ليك
 
-بعد الـ setup، اطلب حاجة صغيرة، زي function ومعاها test. الـ agent بيمشي في الوقفات اللي تحت وبيستناك عند كل واحدة؛ العمود الأخير هو اللي بيشغّله (كل command ليه `--help` بيطبع طريقة استخدامه). في وضع `step`، وهو الافتراضي، بتشوف كل وقفة.
+بعد الـ setup، اطلب حاجة صغيرة، زي function ومعاها test. الـ agent بيمشي في الوقفات اللي تحت وبيستناك عند كل واحدة؛ العمود الأخير هو اللي بيشغّله (كل command ليه `--help` بيطبع طريقة استخدامه). في وضع `step` بتشوف كل وقفة.
 
 | الوقفة | إنت بتقرر | الـ agent بيشغّل |
 | --- | --- | --- |
@@ -144,7 +144,7 @@ auto  بيكمّل اللوب وبيحافظ على وقفات ✋؛ وكمان 
 | Verification | يسأل لما يجهز | يسأل مرة في البداية |
 | ‏QC وcommit | إنت تقرر | إنت تقرر |
 
-‏`step` هو الافتراضي. قول “كمّل لوحدك” لـ `auto`، أو “استنى موافقتي” لـ `step`. `plan only` بينهي بعد plan معتمدة من غير كود.
+‏الـ setup بيرشّح `auto` لمشروع جديد؛ و`step` بيشتغل لما مفيش حاجة متحددة، والاختيار اللي عملته قبل كده بيفضل. قول “كمّل لوحدك” لـ `auto`، أو “استنى موافقتي” لـ `step`. وفيه mode تالت، `autopilot`، مش اختيار في الـ setup: هو طلب بتشغّل بيه stories محددة بالترتيب من غير وقفات، وبيبدأ حالة بحالة بـ `autopilot start`. `plan only` بينهي بعد plan معتمدة من غير كود.
 
 ## حياة المهمة
 
@@ -198,7 +198,8 @@ work/NNN-slug/
 | ‏deviation أو discovery | مشكلة محتاجة قرارك بتوقّف الشغل؛ ومشكلة حلها معروف بتتصلّح وتتعرض عليك؛ وfinding منفصلة ماتتصلحش في السر |
 | قفل task الكود محققها أصلًا | `item close` مع `--already-satisfied` وسبب مكتوب واسمك؛ واسم agent بيترفض |
 | Commit | دلوقتي أو بعدين أو بنفسك؛ “finish” مش موافقة |
-| ‏Push أو pull request | بس لما تطلب |
+| ‏Push أو pull request | بس لما تطلب؛ والـ run اللي بدأته بـ `autopilot start` بيعمل push للـ branch بتاعه بس وبيفتح draft pull request واحد، ومفيش غير كده |
+| ‏Autopilot run | إنت بس اللي بتبدأه، باسمك، لـ stories محددة وbranch واحد وlimits محددة؛ والـ agent بيوافق جواه بـ `--under`، وعمره ما بيعمل merge أو tag أو publish، و`accepted` فضل بتاعك |
 | Codex hook trust | إنت تديه؛ burhan عمره ما بيديه |
 
 ## المراجعات
@@ -249,7 +250,7 @@ work/NNN-slug/
 
 ‏`WF_CHECK_CMD` هو fast pre-commit check. `WF_CODE_REGEX` و`WF_TEST_REGEX` بيحددوا code وtests. `WF_EVIDENCE_REGEX` بيقول أي commands تعتبر proof. `WF_FULL_TEST_REGEX` بيحدد whole suite. `WF_SENSITIVE_REGEX` و`WF_SENSITIVE_NOTE` بيضيفوا تذكير للمسار الحساس. لو code أو proof patterns فاضيين، تحذير “done” مش هيشتغل. المشروع اللي اتعمل بـ `burhan init` فيه task-file checks شغالة (`WF_ITEM_CONTRACT=on`). `burhan setup --set` بيحفظ الـ check وإعدادات code وtests وproof وwhole-suite والمسار الحساس من غير تعديل يدوي.
 
-`WF_STACK_SETUP` بيقول لو أول setup لسه مستني. `WF_MODE_DEFAULT` هو `step` أو `auto`؛ ومفتاح زي `WF_MODE_BUG_BOUNDED=auto` بيظبط route واحدة. `WF_MODEL_CLAUDE_PLANNER` و`WF_MODEL_CLAUDE_BUILDER` و`WF_MODEL_CLAUDE_EXPLORER` و`WF_MODEL_CLAUDE_REVIEWER` بيختاروا model لكل role في Claude Code؛ ولو فاضيين بيفضل model الـ session. `WF_REVIEWER_AGENT` بيقول مين بيشغّل QC. `WF_EVIDENCE_LEDGER` و`WF_EVIDENCE_DIR` بيشغّلوا الـ ledger ويحرّكوه. [Configuration](https://github.com/ahmedkamaldabour/burhan-kit/blob/main/docs/configuration.md#workflowconfig) فيه كل المفاتيح.
+`WF_STACK_SETUP` بيقول لو أول setup لسه مستني. `WF_MODE_DEFAULT` هو `step` أو `auto` (والـ setup بيكتب `auto` لمشروع جديد)؛ ومفتاح زي `WF_MODE_BUG_BOUNDED=auto` بيظبط route واحدة. `WF_MODEL_CLAUDE_PLANNER` و`WF_MODEL_CLAUDE_BUILDER` و`WF_MODEL_CLAUDE_EXPLORER` و`WF_MODEL_CLAUDE_REVIEWER` بيختاروا model لكل role في Claude Code؛ ولو فاضيين بيفضل model الـ session. `WF_REVIEWER_AGENT` بيقول مين بيشغّل QC. `WF_EVIDENCE_LEDGER` و`WF_EVIDENCE_DIR` بيشغّلوا الـ ledger ويحرّكوه. [Configuration](https://github.com/ahmedkamaldabour/burhan-kit/blob/main/docs/configuration.md#workflowconfig) فيه كل المفاتيح.
 
 ### الأوامر
 
@@ -259,6 +260,7 @@ work/NNN-slug/
 | --- | --- |
 | ابدأ ودوّر على طريقك | `item new` بينشئ files على شكل route وblock المهمة في الـ state file بتاعك؛ `guide` بيقول المرحلة، وتعديل الكود مسموح ولا لأ، والـ skill اللي تتشغّل، والخطوة الجاية؛ `use <slug>` بيربط session بمهمة؛ `item list` بيطبع سطر لكل مهمة (id وroute وstate) ومابيكتبش حاجة |
 | قرر (بتاعك) | `approve` بيسجل موافقتك على story أو plan أو QC؛ `finding decide` و`finding discover` بيردوا على الـ findings؛ `deviation resolve` بيحسم deviation مفتوحة؛ `item close <slug> --already-satisfied` بيقفل مهمة الكود محققها أصلًا؛ وكلهم بياخدوا اسمك بـ `--by` وبيرفضوا اسم agent |
+| شغّل طابور من غير ما تستنى (إنت بس اللي بتبدأه) | `autopilot start` باسمك والـ stories بيسجل تفويضك المسبق وبيعمل الـ branch `autopilot/` ومعاها الـ run id؛ الـ agent بعدها بيوافق بـ `--under autopilot:` والـ run id، وبيعمل commit لكل story، وبيفتح draft pull request واحد بـ `autopilot push` و`autopilot pr` وعمره ما بيتدمج؛ و`autopilot status` و`autopilot stop` (الـ kill switch) و`autopilot done` و`autopilot park` و`autopilot decided` و`autopilot report` بيحفظوا الـ run وبيوروه؛ الـ kit بيرفض أوامره هو بس، فالحاجز الحقيقي هو permission rules بتاعتك وpre-push hook (`docs/features.md`) |
 | سجّل الشغل | `item set` بينقل status مسموح؛ `gate tick` بيعلّم gate لما دليلها يبقى موجود؛ `review add` بيكتب review أو QC أو verification مع reviewer provenance؛ `finding add` و`finding list`؛ `deviation add` (مع `--apply` لمشكلة مش محتاجة قرار) و`deviation done`؛ `verify <slug> -- <command>`؛ `item finish` يحتاج units Reviewed وgates معلّمة ومن غير deviation مفتوحة وproof حديث؛ `item check` بيسمّي كل مشكلة في task files |
 | الـ state file بتاعك | `state show` بيطبع block مهمتك؛ و`state set` و`state close` بيغيّروا بس الـ block ده، تحت lock؛ `state compact` بيقصّر سطور المهام المقفولة (dry run لحد `--apply`) |
 | تقارير read-only | `status` (ومعاه `--write` بيكتب فهرس المهام) و`stats` و`evidence` و`changed` و`pr-body` و`memory` و`inspect` و`doctor` |
@@ -303,6 +305,7 @@ Claude Code يقدر يولّد roles planner وbuilder وexplorer وreviewer ع
 - ‏قايمة البداية في ملف الـ agent تعليمة؛ مفيش حاجة بتمنع agent بيتجاهلها.
 - ‏Hooks بتشوف بس النشاط اللي الـ agent بلّغ عنه. shell edits بتبان بـ `>` و`>>` و`tee` بس.
 - ‏Codex hooks محتاجة trust. command من غير recorded result مش بتمر.
+- ‏الـ autopilot run مش مقفول ضد التلاعب: السجل بتاعه ملف الـ agent يقدر يكتب فيه، و`git push origin main` العادي مش أمر من برهان، فبيتبلّغ عنه بعد ما يحصل بس؛ والحاجز الحقيقي هو permission rules بتاعتك وpre-push hook.
 - ‏Windows CI بتشغّل Node suite على `windows-latest` وNode 24، من غير bash أو `jq`. ده مش coverage لـ PowerShell بس أو session agent حقيقية.
 - الـ ledger بتكبر لحد ما تمسحها. مش بتثبت نشاط برا reported tool calls.
 

@@ -71,13 +71,13 @@ more, or any doubt → `bounded` (examples: phases/stage-story.md).
 verify (ask who) → QC → knowledge → close-out; the route picks the steps. **Definition of done** =
 every gate the route requires is ticked in the plan's *Gate checklist*. **Tests passing is not the
 finish line.** **Mode** (`step` · `auto`, a gate in this flow — not the agent's permission
-mode) decides where the build pauses; the commit checkpoint always stops.
+mode) decides where the build pauses; the commit checkpoint always stops. `autopilot` is no setting: it exists only inside a run the owner authorized in advance (control D).
 
 ---
 
 ## 4 · Control checkpoints — decisions belong to the human
 
-**These are absolute. Automation surfaces the decision; it never makes it. Known answers applied; controls A–D remain.**
+**These are absolute. Automation surfaces the decision; it never makes it, except under control D's advance authorization. Known answers applied; controls A–D remain.**
 
 **A · Verification — ask who performs it.** Before any end-to-end/manual verification pass, ask
 whether the human wants to do it or wants the agent to. Never default to doing it autonomously.
@@ -87,12 +87,12 @@ whether the human wants to do it or wants the agent to. Never default to doing i
 **(c)** I'll commit manually (hands off).
 
 **Never commit without one of those three answers.** "Finish the task" is **not** authorization to
-commit. Respect the branching rule in §1.
+commit. Respect the branching rule in §1. A live autopilot run's authorization answers it for that run's branch only.
 
 **C · Never change tracker state** (a card's status) unless explicitly asked.
 Editing descriptions/comments is fine.
 
-**D · Never approve on the human's behalf** — not a story, a plan, a baseline (phases/memory.md) or a QC verdict.
+**D · Never approve on the human's behalf** — not a story, a plan, a baseline (phases/memory.md) or a QC verdict — except by an advance authorization recorded by the human: the human alone runs `burhan autopilot start`, once, by name, for named stories, one branch and set limits; the agent then approves only with `--under autopilot:<run id>`, and never merges, tags, publishes or touches `main` (phases/autopilot.md).
 
 **E · Owner-facing output.** Questions are numbered, with lettered options, a marked recommendation and "reply like: 1a 2b"; reports are short, counts first, in the chat language (§1). The shapes: phases/stage-story.md · Owner messages.
 
@@ -168,5 +168,6 @@ fix a discovery** — document it, get approval, then act (`phases/discoveries.m
 | Project facts, knowledge review | `phases/memory.md` |
 | A phase with a skill starts | `phases/skills.md` |
 | A hook's finding, evidence ledger | `phases/enforcement.md` |
+| A queue of stories the owner authorized in advance (autopilot) | `phases/autopilot.md` |
 
 Invoke the burhan skill of each phase before acting (table in `phases/skills.md`); a hook reminds you, it does not do it for you.

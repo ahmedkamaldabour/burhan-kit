@@ -105,7 +105,7 @@ holds personal overrides, read after the team file, key by key.
 | `WF_SENSITIVE_REGEX`, `WF_SENSITIVE_NOTE` | access-control paths and the reminder after editing one |
 | `WF_STACK_SETUP` | `pending` = the agent sets up the project checks on first use (`setup --stack`); empty or `done` = nothing to do |
 | `WF_ITEM_CONTRACT` | `on` to check the item files the agent writes against the written contract and to warn when code is edited before the plan is approved; `off` (also when the key is absent) leaves existing projects unchanged |
-| `WF_MODE_DEFAULT`, `WF_MODE_<TYPE>_<SCOPE>` | the mode when an item does not set one: `step` (default) or `auto`; any other value = `step`. E.g. `WF_MODE_BUG_BOUNDED=auto` |
+| `WF_MODE_DEFAULT`, `WF_MODE_<TYPE>_<SCOPE>` | the mode when an item does not set one: `step` when the key is absent, `auto` for a new project from the setup (its recommended and default answer), or the choice already made; any other value = `step`, `autopilot` too (it exists only inside a run the owner starts with `burhan autopilot start`); the setup never offers it as a choice. E.g. `WF_MODE_BUG_BOUNDED=auto` |
 | `WF_CHAT_LANGUAGE` | the language the agent talks to you in: letters, spaces, hyphens and parentheses, at most 40 characters (anything else is ignored); empty = the language you write in. Session start names it to the agent |
 | `WF_MODEL_CLAUDE_REVIEWER` | model for the generated `burhan-reviewer` subagent (team-only); empty = the session's model |
 | `WF_MODEL_CLAUDE_PLANNER`, `…_BUILDER`, `…_EXPLORER` | generate the `burhan-planner` / `-builder` / `-explorer` subagent on that model (team-only); empty = not generated |

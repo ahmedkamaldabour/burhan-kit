@@ -125,7 +125,7 @@ ul,ol{padding-left:1.4em}
 <h3>Routes</h3>
 <p>Every request gets a route before work: a type (feature, bug, change, refactor, release, or investigation, which is read-only), a scope (bounded or architectural; a patch for one obvious change; a spike, read-only, only for an investigation or a bug diagnosis) and a one-line reason. You can correct it. A bounded feature has one story-and-plan approval, then build, review, verify, QC and knowledge; an architectural one has a separate story and plan, and the plan offers design options. Any one scope escalator makes a task architectural whatever its size: security or privacy, authorization or visibility, data model or migration, money, shared derived state, integration contracts or public APIs, irreversible behaviour, concurrency. The <a href="https://github.com/ahmedkamaldabour/burhan-kit/blob/main/README.md">README</a> lists every route's journey.</p>
 <h3>Modes</h3>
-<p><code>step</code>, the default, also pauses after every sub-unit's build and review. <code>auto</code> runs on after the story and plan, keeping the stops that are yours and braking only for a class B problem (below). The commit always stops. Say “go end to end” for <code>auto</code>, “wait for my approval” for <code>step</code>. A mode is not the agent's permission mode.</p>
+<p><code>step</code> also pauses after every sub-unit's build and review. <code>auto</code> runs on after the story and plan, keeping the stops that are yours and braking only for a class B problem (below). The commit always stops. Say “go end to end” for <code>auto</code>, “wait for my approval” for <code>step</code>. A mode is not the agent's permission mode. Setup recommends <code>auto</code> for a new project (<code>step</code> applies when nothing is set); a third mode, <code>autopilot</code>, is not a setup choice: it is a request to run chosen stories in order without stopping, started case by case with <code>autopilot start</code>.</p>
 <h3>The task folder</h3>
 <pre>work/NNN-slug/
   NNN-slug-story.md                Draft → Approved                          approve story
@@ -160,7 +160,8 @@ ul,ol{padding-left:1.4em}
 <tr><td>A discovery</td><td>something the task did not ask for goes to its own file; never fixed silently</td></tr>
 <tr><td>A task the code already satisfies</td><td><code>item close --already-satisfied</code> with a written reason and your name</td></tr>
 <tr><td>Commit</td><td>now, later, or yourself; “finish” is not approval</td></tr>
-<tr><td>Push or pull request</td><td>only when you ask</td></tr>
+<tr><td>Push or pull request</td><td>only when you ask; a run you started with <code>autopilot start</code> pushes its own branch and opens one draft pull request, nothing else</td></tr>
+<tr><td>An autopilot run</td><td>only you start it, by name, for named stories, one branch and set limits; the agent approves inside it with <code>--under</code>, never merges, tags or publishes, and <code>accepted</code> stays yours</td></tr>
 <tr><td>Codex hook trust</td><td>you grant it; burhan never does</td></tr>
 </table></div>
 <p class="source"><b>source:</b> <code>README.md</code> (What only you decide) · <code>docs/features.md</code> (Commands that own the task files)</p>
@@ -224,6 +225,7 @@ ul,ol{padding-left:1.4em}
 <tr><td><code>deviation add &lt;slug&gt;</code></td><td>record a step that left the spec (<code>--unit</code>, <code>--what</code>, <code>--where</code>, <code>--output</code>); <code>--apply</code> when no decision is needed</td></tr>
 <tr><td><code>deviation resolve &lt;slug&gt; &lt;n&gt; --by &lt;name&gt;</code></td><td>your decision: <code>--approved</code> or <code>--rejected</code></td></tr>
 <tr><td><code>deviation done &lt;slug&gt; &lt;n&gt; --in unit:&lt;N&gt;</code></td><td>write where an approved deviation was carried out</td></tr>
+<tr><td><code>autopilot start --by &lt;name&gt; --stories &lt;ids&gt;</code></td><td>your advance authorization for one run: the stories, the branch <code>autopilot/&lt;run id&gt;</code> and the limits; the agent then approves with <code>--under</code>; also <code>autopilot status</code>, <code>autopilot stop</code>, <code>autopilot done</code>, <code>autopilot park</code>, <code>autopilot decided</code>, <code>autopilot report</code>, <code>autopilot push</code> and <code>autopilot pr</code> (one draft pull request, never merged)</td></tr>
 <tr><td><code>verify &lt;slug&gt; -- &lt;command&gt;</code></td><td>run a proof command without a shell and record how it ended</td></tr>
 <tr><td><code>state show [&lt;slug&gt;]</code></td><td>print an item's block, or list the blocks</td></tr>
 <tr><td><code>state set &lt;slug&gt; &lt;Label&gt; &lt;value&gt;</code></td><td>change one line of the block, under a lock</td></tr>
@@ -256,7 +258,7 @@ ul,ol{padding-left:1.4em}
 <tr><td><code>WF_EVIDENCE_REGEX</code>, <code>WF_FULL_TEST_REGEX</code></td><td>which commands count as proof, and which one runs the whole suite</td></tr>
 <tr><td><code>WF_SENSITIVE_REGEX</code>, <code>WF_SENSITIVE_NOTE</code></td><td>paths that affect authorization or visibility, and the reminder after editing one</td></tr>
 <tr><td><code>WF_ITEM_CONTRACT</code></td><td><code>on</code>: the audit checks task files against the contract and warns on code edited while <code>guide</code> says not authorized; <code>init</code> writes <code>on</code>; absent means off</td></tr>
-<tr><td><code>WF_MODE_DEFAULT</code>, <code>WF_MODE_&lt;TYPE&gt;_&lt;SCOPE&gt;</code></td><td><code>step</code> or <code>auto</code>; the second form sets one route</td></tr>
+<tr><td><code>WF_MODE_DEFAULT</code>, <code>WF_MODE_&lt;TYPE&gt;_&lt;SCOPE&gt;</code></td><td><code>step</code> or <code>auto</code>; setup writes <code>auto</code> for a new project; the second form sets one route</td></tr>
 <tr><td><code>WF_MODEL_CLAUDE_REVIEWER</code>, <code>WF_MODEL_CLAUDE_PLANNER</code>, <code>WF_MODEL_CLAUDE_BUILDER</code>, <code>WF_MODEL_CLAUDE_EXPLORER</code></td><td>the model of each Claude Code role agent; empty keeps the session's model</td></tr>
 <tr><td><code>WF_REVIEWER_AGENT</code></td><td>who runs QC: <code>same</code>, <code>other</code>, <code>claude</code> or <code>codex</code></td></tr>
 <tr><td><code>WF_EVIDENCE_LEDGER</code>, <code>WF_EVIDENCE_DIR</code></td><td><code>on</code> or <code>off</code> for the ledger, and an absolute literal path to move it</td></tr>
@@ -295,6 +297,7 @@ ul,ol{padding-left:1.4em}
 <tr><td><code>KIT COMMAND NOT FOUND</code> at session start</td><td>run the install command that <code>setup</code> or <code>doctor</code> prints</td></tr>
 <tr><td><code>guide</code> says code is not authorized</td><td>the story or plan is not approved yet, or a deviation is open and waits for <code>deviation resolve</code></td></tr>
 <tr><td><code>item finish</code> refuses</td><td>it names why: a unit not Reviewed, a gate not ticked, an open deviation, an approved one with no <code>deviation done</code>, an undecided finding, no passing proof</td></tr>
+<tr><td>An autopilot run you want to stop</td><td><code>autopilot stop &lt;run id&gt;</code>; the record is a file the agent can write and a typed <code>git push origin main</code> is only reported, so keep your permission rules and a pre-push hook</td></tr>
 <tr><td><code>verify</code> exits 2</td><td>the item has not reached build; nothing is recorded</td></tr>
 <tr><td><code>full run:</code> cannot tell</td><td>save the whole-suite command: <code>setup --set full=&lt;regex&gt;</code></td></tr>
 </table></div>

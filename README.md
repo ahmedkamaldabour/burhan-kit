@@ -61,7 +61,7 @@ Start a task with `/burhan:e2e <slug>` in Claude Code. In Codex, follow the comm
 
 ## Your first task
 
-After setup, ask for something small, such as a function with a test. The agent walks the stops below and waits for you at each one; the right column is what it runs (every command has `--help`, which prints its usage). In `step` mode, the default, you see every stop.
+After setup, ask for something small, such as a function with a test. The agent walks the stops below and waits for you at each one; the right column is what it runs (every command has `--help`, which prints its usage). In `step` mode you see every stop.
 
 | Stop | You decide | The agent runs |
 | --- | --- | --- |
@@ -144,7 +144,7 @@ The route chooses gates. The mode chooses pauses between sub-units; it is not ag
 | Verification | asks when ready | asks once at the start |
 | QC and commit | you decide | you decide |
 
-`step` is the default. Say “go end to end” for `auto`, or “wait for my approval” for `step`. “Plan only” ends after an approved plan and writes no code.
+Setup recommends `auto` for a new project; `step` applies when nothing is set, and a choice you already made is kept. Say “go end to end” for `auto`, or “wait for my approval” for `step`. A third mode, `autopilot`, is not a setup choice: it is a request to run chosen stories in order without stopping, started case by case with `autopilot start`. “Plan only” ends after an approved plan and writes no code.
 
 ## Life of a task
 
@@ -198,7 +198,8 @@ Every request gets a route before work: type, scope, and a one-line reason. You 
 | A deviation or discovery | a problem that needs your decision stops the work; one with a known fix is fixed and listed for you; a separate finding is not silently fixed |
 | Closing a task the code already satisfies | `item close` with `--already-satisfied`, a written reason and your name; an agent's name is refused |
 | Commit | you choose now, later, or yourself; “finish” is not approval |
-| Push or pull request | only when you ask |
+| Push or pull request | only when you ask; a run you started with `autopilot start` pushes its own branch and opens one draft pull request, and nothing else |
+| An autopilot run | only you start it, with your name, for named stories, one branch and set limits; the agent approves inside it with `--under`, never merges, tags or publishes, and `accepted` stays yours |
 | Codex hook trust | you grant it; burhan never does |
 
 ## Reviews
@@ -249,7 +250,7 @@ Look things up here; you do not need it for your first task.
 
 `WF_CHECK_CMD` is the fast pre-commit check. `WF_CODE_REGEX` and `WF_TEST_REGEX` identify code and tests. `WF_EVIDENCE_REGEX` says which commands count as proof. `WF_FULL_TEST_REGEX` identifies the whole suite. `WF_SENSITIVE_REGEX` and `WF_SENSITIVE_NOTE` add a sensitive-path reminder. With empty code or proof patterns, the “done” warning cannot work. A project created by `burhan init` has task-file checks on (`WF_ITEM_CONTRACT=on`). `burhan setup --set` saves the check and the code, test, proof, whole-suite and sensitive-path settings without a hand edit.
 
-`WF_STACK_SETUP` says whether first-use setup is still waiting. `WF_MODE_DEFAULT` is `step` or `auto`; a key such as `WF_MODE_BUG_BOUNDED=auto` sets one route. `WF_MODEL_CLAUDE_PLANNER`, `WF_MODEL_CLAUDE_BUILDER`, `WF_MODEL_CLAUDE_EXPLORER` and `WF_MODEL_CLAUDE_REVIEWER` choose a model for each Claude Code role; empty keeps the session's model. `WF_REVIEWER_AGENT` says who runs QC. `WF_EVIDENCE_LEDGER` and `WF_EVIDENCE_DIR` switch the ledger and move it. [Configuration](https://github.com/ahmedkamaldabour/burhan-kit/blob/main/docs/configuration.md#workflowconfig) lists every key.
+`WF_STACK_SETUP` says whether first-use setup is still waiting. `WF_MODE_DEFAULT` is `step` or `auto` (setup writes `auto` for a new project); a key such as `WF_MODE_BUG_BOUNDED=auto` sets one route. `WF_MODEL_CLAUDE_PLANNER`, `WF_MODEL_CLAUDE_BUILDER`, `WF_MODEL_CLAUDE_EXPLORER` and `WF_MODEL_CLAUDE_REVIEWER` choose a model for each Claude Code role; empty keeps the session's model. `WF_REVIEWER_AGENT` says who runs QC. `WF_EVIDENCE_LEDGER` and `WF_EVIDENCE_DIR` switch the ledger and move it. [Configuration](https://github.com/ahmedkamaldabour/burhan-kit/blob/main/docs/configuration.md#workflowconfig) lists every key.
 
 ### Commands
 
@@ -259,6 +260,7 @@ Every command has `--help` (`burhan item --help`, `burhan finding add --help`); 
 | --- | --- |
 | Start and find your way | `item new` creates the route-shaped files and the task's block in your state file; `guide` says the stage, whether code edits are authorized, the skill to run and the next step; `use <slug>` links a session to one task; `item list` prints one line per task (id, route, state) and writes nothing |
 | Decide (yours) | `approve` records your approval of a story, plan or QC; `finding decide` and `finding discover` answer findings; `deviation resolve` decides an open deviation; `item close <slug> --already-satisfied` closes a task the code already satisfies; each takes your name with `--by` and refuses an agent's |
+| Run a queue without waiting (yours to start) | `autopilot start` with your name and the stories records your advance authorization and creates the branch `autopilot/` plus the run id; the agent then approves with `--under autopilot:` and the run id, commits per story, and opens one draft pull request with `autopilot push` and `autopilot pr`, which is never merged; `autopilot status`, `autopilot stop` (the kill switch), `autopilot done`, `autopilot park`, `autopilot decided` and `autopilot report` keep the run and show it; the kit refuses only its own commands, so your permission rules and a pre-push hook are the real wall (`docs/features.md`) |
 | Record the work | `item set` moves one allowed status; `gate tick` ticks a gate once its evidence exists; `review add` writes a review, QC or verification with reviewer provenance; `finding add` and `finding list`; `deviation add` (with `--apply` for a problem that needs no decision) and `deviation done`; `verify <slug> -- <command>`; `item finish` needs reviewed units, ticked gates, no open deviation and fresh proof; `item check` names every fault in a task's files |
 | Your state file | `state show` prints your task's block; `state set` and `state close` change only that block, under a lock; `state compact` shortens the lines of closed tasks (a dry run until `--apply`) |
 | Read-only reports | `status` (`--write` also writes the task index), `stats`, `evidence`, `changed`, `pr-body`, `memory`, `inspect`, `doctor` |
@@ -303,6 +305,7 @@ Uninstall removes the kit folders under `.burhan/` whole: `WORKFLOW.md`, `SETUP.
 - The start-up list in the agent file is an instruction; nothing stops an agent that ignores it.
 - Hooks see only activity the agent reports. Shell edits are visible only through `>`, `>>`, and `tee`.
 - Codex hooks need trust. Missing recorded command results do not pass.
+- An autopilot run is not tamper-proof: its record is a file the agent can write, and a plain `git push origin main` is not a burhan command, so it is only reported after the fact; the real wall is your permission rules and a pre-push hook.
 - Windows CI runs the Node suite on `windows-latest`, Node 24, without bash or `jq`. It is not PowerShell-only coverage or a real agent session.
 - The ledger grows until you delete it. It does not prove activity outside reported tool calls.
 

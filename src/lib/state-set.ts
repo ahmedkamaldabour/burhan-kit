@@ -193,6 +193,7 @@ export function stateShow(target: string, slug: string | undefined, io: Io): num
 export function stateSet(target: string, slug: string, label: string, value: string, io: Io): number {
   checkSlug(slug);
   if (label.trim() === '' || label !== label.trim() || /[*:]/.test(label) || CONTROL.test(label)) throw new BurhanError('the label must be plain text: not empty, with no "*", ":" or line break');
+  if (label.toLowerCase() === 'mode') throw new BurhanError('the mode is not a line of its own: it is written in the **Mode:** line of the story and in the Route line of the state block; step and auto change only when the owner says so, and autopilot is started with `burhan autopilot start`');
   if (value.trim() === '') throw new BurhanError('the value is empty: write the text of the line');
   if (CONTROL.test(value)) throw new BurhanError('the value holds a line break or another control character: a line is one line');
   const { stateRel, statePath } = statePathOf(target);

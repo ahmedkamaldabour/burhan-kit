@@ -89,12 +89,14 @@ write no code.
   `WF_MODE_DEFAULT`, else `step`); record it as **Mode** in the story and the state file's `Now`.
 - The human switches it any time in plain words ("go end to end" / "كمّل لوحدك" → `auto`; "wait for
   my approval" / "استنى موافقتي" → `step`); write the switch to the state file.
+- **`autopilot` is not set like `step` and `auto`:** only the owner's `burhan autopilot start` makes it exist, and only for the stories it names; the run carries them to a draft pull request, and its stops are its limits, the kill switch and two parks in a row, never a merge (phases/autopilot.md).
 - **Which problems brake `auto`:** a class B problem only; a class A problem is fixed, recorded with `--apply` and the build goes on (A problem found while building, below).
 - **Brakes — `auto` falls back to asking when:** a scope escalator appears mid-work · an out-of-scope
   discovery · the plan must change · the same test fails twice in a row · an irreversible action.
 - **Which brakes fire:** the brakes above stop `auto` for a class B problem only; a class A problem never brakes (A problem found while building, below).
 - **The commit checkpoint always stops**, in every mode. "Who verifies?" is asked once, at the start,
   in `auto`.
+- **A live autopilot run answers the checkpoint in advance, for its own branch only:** the owner's authorization stands for (a), and the push and the pull request go through `burhan autopilot push` and `burhan autopilot pr` (phases/autopilot.md).
 
 ## A problem found while building: class A or class B
 
