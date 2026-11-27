@@ -22,6 +22,12 @@ check "AC-15: the standard is a section of stage-story" "$story" has '## Owner m
 for needle in 'in the chat language of the bindings' '"2 questions need you"' 'the recommended option marked with one line of why' 'End with the line "reply like: 1a 2b"' 'Counts first (fixed already, need the owner' 'Between sub-units, three to five lines' 'The final summary has four parts: done, measured, not measured' 'never the bare label' 'It never pastes the report, or the text a command printed, as its own message'; do
   check "AC-15: stage-story says: $needle" "$story" has "$needle"
 done
+echo "owner messages — no cap on the number of questions (item 028, owner 2026-11-26)"
+check "AC-06: the cap sentence is gone from the question bullet" "$story" lacks 'About four to a message at most'
+check "AC-06: ...and so is its reason" "$story" lacks 'more means the work is too big'
+check "AC-06: the question bullet keeps discover-before-asking" "$story" has 'Ask every question the repository cannot answer, however many there are: what the repository can answer is settled from it first (core principle 1).'
+check "AC-06: the question bullet keeps the second closing line" "$story" has 'and then "or: all recommendations"'
+check_eq "AC-06: no kit, docs, README or source line states a cap of four questions to a message" "$(grep -rlE 'four to a message|about four questions|four questions to a message' kit docs README.md README.ar.md src 2>/dev/null)" ''
 for f in kit/phases/stage-build.md kit/phases/stage-plan.md kit/templates/story.md kit/templates/plan.md kit/templates/review.md kit/templates/qc.md kit/templates/findings.md kit/agents/claude/burhan-planner.md; do
   check "AC-15: $f points at Owner messages" "$(norm < "$f")" has 'Owner messages'
 done

@@ -272,7 +272,7 @@ test('report writes the final report: stories, commits, what the agent decided, 
   assert.match(r.out, /written to \.burhan\/local\/autopilot\/run-one\/report\.md/);
   assert.match(r.out, /Read first: 1 parked story, 1 choice made for you, 0 findings waiting for you\./);
   const text = read(join(runDirOf(dir), 'report.md'));
-  for (const part of ['# Autopilot run run-one — final report', '**Authorized by:** dev-dabour', '**How it ended:** stopped: the kill-switch file STOP exists', `| foo | done |  | ${sha} |`, '| bar | parked | the plan cannot be approved as written |  |', '## Decided by the agent (autopilot-decided)', 'bar · AC-01 — Which name? Options: one | two. Chose: two. Why: it reads better', '## Findings waiting for you', '## Approvals made under the authorization', '## Not measured', 'checks pass', 'Tokens spent']) {
+  for (const part of ['# Autopilot run run-one — final report', '**Authorized by:** dev-dabour', '**How it ended:** stopped: the kill-switch file STOP exists', `| foo | done |  | ${sha} |`, '| bar | parked | the plan cannot be approved as written |  |', '## Decided by the agent (autopilot-decided)', 'bar · AC-01 — Which name? Options: one | two. Chose: two. Why: it reads better', '## Findings waiting for you', '## Approvals made under the authorization', '## Not measured', 'CI was not measured: the kit does not read checks; the owner looks at the pull request.', 'Tokens spent']) {
     assert.ok(text.includes(part), part);
   }
 });

@@ -305,3 +305,7 @@ R303|phases/autopilot.md|**Nothing is relaxed.**
 R304|phases/autopilot.md|`accepted` is never the agent's
 R305|phases/autopilot.md|**Never, in a run:**
 R306|hooks/core/gates.txt|autopilot: only inside a live advance authorization the owner recorded
+R307|phases/autopilot.md|The agent may run `plan` and `resume`; `start` is the owner's alone.
+R308|phases/autopilot.md|The agent waits for nothing: it never reads a pull request's checks
+R309|phases/autopilot.md|then `burhan autopilot push <run id>`, so finished work is on the remote if the session ends
+R310|phases/stage-story.md|Ask every question the repository cannot answer, however many there are

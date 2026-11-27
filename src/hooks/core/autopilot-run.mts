@@ -49,6 +49,8 @@ export interface Run {
 
 const isStr = (v: unknown): v is string => typeof v === 'string';
 const isInt = (v: unknown, min: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= min;
+/** A commit id in a record: 7 to 40 hex characters, so a value can never be read by git as an option. */
+const HEX_SHA = /^[0-9a-f]{7,40}$/;
 const isTime = (v: unknown): v is string => isStr(v) && !Number.isNaN(Date.parse(v));
 const rec = (v: unknown): Record<string, unknown> | null => (v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
 
@@ -60,13 +62,13 @@ export function parseRun(text: string): Run | null {
   if (r === null || r.version !== 1 || !isStr(r.id) || !RUN_ID.test(r.id) || !isStr(r.by) || !ownerNameOk(r.by.trim())) return null;
   const base = rec(r.base);
   const limits = rec(r.limits);
-  if (!isTime(r.started) || !isTime(r.deadline) || r.branch !== `autopilot/${r.id}` || base === null || !isStr(base.branch) || !isStr(base.sha) || limits === null) return null;
+  if (!isTime(r.started) || !isTime(r.deadline) || r.branch !== `autopilot/${r.id}` || base === null || !isStr(base.branch) || !isStr(base.sha) || !HEX_SHA.test(base.sha) || limits === null) return null;
   if (!isInt(limits.items, 1) || !isInt(limits.failures, 1) || !isInt(limits.hours, 1) || !isInt(r.failures, 0) || !isStr(r.pushed) || !isStr(r.pr) || !Array.isArray(r.stories) || r.stories.length === 0) return null;
   if (r.stoppedAt !== undefined && (!isStr(r.stoppedAt) || (r.stoppedAt !== '' && !isTime(r.stoppedAt)))) return null;
   const stories: RunStory[] = [];
   for (const s of r.stories) {
     const o = rec(s);
-    if (o === null || !isStr(o.id) || !STORY_ID.test(o.id) || !isStr(o.reason) || !isStr(o.commit) || !isStr(o.at) || (o.state !== 'pending' && o.state !== 'done' && o.state !== 'parked')) return null;
+    if (o === null || !isStr(o.id) || !STORY_ID.test(o.id) || !isStr(o.reason) || !isStr(o.commit) || !isStr(o.at) || (o.state !== 'pending' && o.state !== 'done' && o.state !== 'parked') || (o.state === 'done' && !HEX_SHA.test(o.commit))) return null;
     if (stories.some((x) => x.id === o.id)) return null;
     stories.push({ id: o.id, state: o.state, reason: o.reason, commit: o.commit, at: o.at });
   }

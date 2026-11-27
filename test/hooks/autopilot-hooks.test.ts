@@ -35,7 +35,7 @@ test('autopilot is the mode only while a live run names the item, and session st
   const out = await gates({ mode: 'autopilot', runs: { 'run-one': record() } });
   assert.match(out, /^• MODE: autopilot — /m);
   assert.doesNotMatch(out, READ_AS_STEP);
-  assert.match(out, /^⚑ AUTOPILOT RUN run-one is live: authorized by dev-dabour, branch autopilot\/run-one, 0 of 2 stories finished, on foo\. The record is \.burhan\/local\/autopilot\/run-one\/run\.json: read it \(burhan autopilot status run-one\) and continue the queue from it, not from memory\. Approve only with --under autopilot:run-one; never merge, tag, publish or touch main \(phases\/autopilot\.md\)\.$/m);
+  assert.match(out, /^⚑ AUTOPILOT RUN run-one is live: authorized by dev-dabour, branch autopilot\/run-one, 0 of 2 stories finished, on foo\. The record is \.burhan\/local\/autopilot\/run-one\/run\.json: read it \(burhan autopilot resume run-one\) and continue the queue from it, not from memory\. Approve only with --under autopilot:run-one; never merge, tag, publish or touch main \(phases\/autopilot\.md\)\.$/m);
 });
 
 test('a live run is named at every session start, whatever the item\'s mode, so an agent that lost its context finds it (AC-21)', async () => {

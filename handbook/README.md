@@ -4,7 +4,7 @@ The owner handbook, one page per language: [English](en/handbook.html) and [Arab
 
 ## Print the PDFs
 
-Run this from the repository root, after the last edit of a page. Chrome 157 printed the committed files; another version prints slightly different bytes. Each command uses a fresh Chrome profile and the page's own A4 print style, with no header or footer.
+Run this from the repository root, after the last edit of a page. Chrome 158 printed the committed files; another version prints slightly different bytes. Each command uses a fresh Chrome profile and the page's own A4 print style, with no header or footer.
 
     CHROME=/usr/bin/google-chrome
     P="$(mktemp -d)"

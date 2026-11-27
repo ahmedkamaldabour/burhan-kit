@@ -26,6 +26,8 @@ import { itemFinish } from './lib/item-finish.js';
 import { itemList } from './lib/item-list.js';
 import { itemClose } from './lib/item-close.js';
 import { autopilotDecided, autopilotDone, autopilotPark, autopilotPr, autopilotPush, autopilotReport, autopilotStart, autopilotStatus, autopilotStop } from './lib/autopilot.js';
+import { autopilotPlan } from './lib/autopilot-plan.js';
+import { autopilotResume } from './lib/autopilot-resume.js';
 import { realRunner, type Runner } from './lib/autopilot-git.js';
 import { itemIdForReport, itemRecordsQuiet, verify } from './lib/verify.js';
 import { guide } from './lib/guide.js';
@@ -139,10 +141,14 @@ export const USAGE = `usage: burhan <command> [options]
                        write the owner's answer on several findings in one run, each --entry one finding; the owner's words are kept in every row (the checks of one decision; nothing is written when one entry is refused); under a run, --under autopilot:<run id> stands in place of --said and --by
   finding discover <slug> --by <owner name> | --under autopilot:<run id>
                        open a discovery file (and its index line) for every finding with no decision, a Critical excepted, and record each as the decision
+  autopilot plan --stories <id,id,…> [--docs <path>]
+                       read-only: lists the stories of a would-be run in order, each with its route and state and a WARNING line for each architectural story or one whose routing reason names a scope escalator; writes nothing and is not an authorization (the agent may run it)
   autopilot start --by <owner name> --stories <id,id,…> [--hours N] [--max-items N] [--max-failures N] [--id <run id>]
                        the owner's advance authorization for one run: records who, which stories, the limits and the deadline under .burhan/local/autopilot/<run id>/, creates the branch autopilot/<run id> and checks it out; the agent never runs it
   autopilot status [<run id>]
                        one line per run, or one run in full: standing, limits, stories, the approvals made under the authorization and the choices the agent made (read-only)
+  autopilot resume <run id> [--docs <path>]
+                       read-only, for after an interruption: what is done, parked and pending, where the current story stands (from its item files and git) and the one next step; it revives nothing, and for a run that cannot go on it prints the owner's start command for the stories not reached (the agent may run it)
   autopilot stop <run id> [--reason <text>]
                        the kill switch: creates the file STOP in the run's folder; from then on --under is refused
   autopilot done <run id> <slug> --commit <sha>
@@ -365,15 +371,17 @@ export async function runCli(argv: string[], io: Io, setupFilesystem?: SetupFile
         const [sub, ...args] = rest;
         const own: Record<string, string[]> = {
           start: ['docs', 'by', 'stories', 'id', 'hours', 'max-items', 'max-failures'], status: [], stop: ['reason'], done: ['commit', 'docs'], park: ['reason', 'docs'],
-          decided: ['story', 'question', 'options', 'chosen', 'why', 'ac', 'docs'], report: ['docs'], push: [], pr: ['docs'],
+          decided: ['story', 'question', 'options', 'chosen', 'why', 'ac', 'docs'], report: ['docs'], push: [], pr: ['docs'], plan: ['docs', 'stories'], resume: ['docs'],
         };
         if (sub === undefined || !Object.hasOwn(own, sub)) throw new BurhanError(`autopilot needs a subcommand: ${Object.keys(own).join(', ')}${sub === undefined ? '' : `, not "${sub}"`}`);
         const { values, positionals } = parseArgs({ args, allowPositionals: true, strict: true, options: { docs: { type: 'string' }, by: { type: 'string' }, stories: { type: 'string' }, id: { type: 'string' }, hours: { type: 'string' }, 'max-items': { type: 'string' }, 'max-failures': { type: 'string' }, reason: { type: 'string' }, commit: { type: 'string' }, story: { type: 'string' }, question: { type: 'string' }, options: { type: 'string' }, chosen: { type: 'string' }, why: { type: 'string' }, ac: { type: 'string' } } });
         for (const name of Object.keys(values)) if (!own[sub]!.includes(name)) throw new BurhanError(`--${name} is not an option of autopilot ${sub}`);
-        const arity = { start: 0, status: 1, stop: 1, done: 2, park: 2, decided: 1, report: 1, push: 1, pr: 1 }[sub as 'start']; // the most positionals the subcommand takes
+        const arity = { start: 0, status: 1, stop: 1, done: 2, park: 2, decided: 1, report: 1, push: 1, pr: 1, plan: 0, resume: 1 }[sub as 'start']; // the most positionals the subcommand takes
         if (positionals.length > arity) throw new BurhanError(`unexpected argument: ${positionals[arity]}`);
         if (sub === 'start') return autopilotStart(at(), { by: values.by, stories: values.stories, id: values.id, hours: values.hours, maxItems: values['max-items'], maxFailures: values['max-failures'], docs: values.docs }, io, seams.runner ?? realRunner);
+        if (sub === 'plan') return autopilotPlan(at(), { stories: values.stories, docs: values.docs }, io);
         if (sub === 'status') return autopilotStatus(at(), positionals[0], io);
+        if (sub === 'resume') return autopilotResume(at(), positionals[0], { docs: values.docs }, io, seams.runner ?? realRunner);
         if (sub === 'stop') return autopilotStop(at(), positionals[0], { reason: values.reason }, io);
         if (sub === 'done') return autopilotDone(at(), positionals[0], positionals[1], { commit: values.commit, docs: values.docs }, io, seams.runner ?? realRunner);
         if (sub === 'park') return autopilotPark(at(), positionals[0], positionals[1], { reason: values.reason, docs: values.docs }, io);

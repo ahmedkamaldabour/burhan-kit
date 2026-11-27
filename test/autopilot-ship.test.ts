@@ -131,7 +131,7 @@ test('pr is refused after the kill switch and the deadline, and push and pr are 
   const help = await cli(dir, ['autopilot', '--help']);
   assert.match(help.out, /^ {2}autopilot push <run id>$/m);
   assert.match(help.out, /^ {2}autopilot pr <run id> \[--docs <path>\]$/m);
-  assert.match((await cli(dir, ['autopilot', 'launch'])).err, /autopilot needs a subcommand: start, status, stop, done, park, decided, report, push, pr, not "launch"/);
+  assert.match((await cli(dir, ['autopilot', 'launch'])).err, /autopilot needs a subcommand: start, status, stop, done, park, decided, report, push, pr, plan, resume, not "launch"/);
 });
 
 test('a stop is durable: with the STOP file deleted, a stopped run still ships nothing (AC-11)', async () => {

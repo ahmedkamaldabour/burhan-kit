@@ -52,7 +52,7 @@ function autopilotLines(runs: Run[]): string[] {
     const done = run.stories.filter((s) => s.state !== 'pending').length;
     const current = run.stories.find((s) => s.state === 'pending')?.id ?? '';
     const by = OWNER_NAME.test(run.by) ? run.by : 'the owner';
-    return `⚑ AUTOPILOT RUN ${run.id} is live: authorized by ${by}, branch ${run.branch}, ${done} of ${run.stories.length} stories finished, on ${current}. The record is ${AUTOPILOT_DIR}/${run.id}/${RUN_FILE}: read it (burhan autopilot status ${run.id}) and continue the queue from it, not from memory. Approve only with --under autopilot:${run.id}; never merge, tag, publish or touch main (phases/autopilot.md).`;
+    return `⚑ AUTOPILOT RUN ${run.id} is live: authorized by ${by}, branch ${run.branch}, ${done} of ${run.stories.length} stories finished, on ${current}. The record is ${AUTOPILOT_DIR}/${run.id}/${RUN_FILE}: read it (burhan autopilot resume ${run.id}) and continue the queue from it, not from memory. Approve only with --under autopilot:${run.id}; never merge, tag, publish or touch main (phases/autopilot.md).`;
   });
 }
 

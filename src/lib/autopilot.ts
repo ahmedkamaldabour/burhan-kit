@@ -10,24 +10,18 @@ import { BurhanError } from './errors.js';
 import { readItemFindings } from './findings.js';
 import { putFile, realTarget } from './fs-safe.js';
 import { withLock, writeFileAtomic } from './state-write.js';
+import { MAX_ITEMS, readBatch, refuseLiveClash, refuseUnreadableRuns, unreadableText, warningLines } from './autopilot-plan.js';
 import { itemFolder, overallStatus, planPath, readOr, setFieldLine } from './item-files.js';
 import { assertInside, oneLine, today } from './item-io.js';
 import { readItem } from './items.js';
 import { prBody } from './pr-body.js';
 import { docsLocation } from './status.js';
 
-/** The most stories one run takes. */
-const MAX_ITEMS = 10;
-/** Item states that are over or set aside: a run takes only stories that are still open. */
-const NOT_OPEN = ['Paused', 'Superseded', 'Already satisfied', 'QC PASS', 'Done (no QC)', 'Legacy'];
 const SHA = /^[0-9a-f]{7,40}$/;
 const words = (text: string): number => text.split(/\s+/).filter((w) => w !== '').length;
 const cell = (text: string): string => text.replace(/\s+/g, ' ').replace(/\|/g, '\\|').trim();
 
-/** What a record that is there but does not read says: nothing it holds is authorized, and only `stop` acts on it. */
-const unreadableText = (id: string): string => `run ${id} has an unreadable run record (${RUN_FILE} does not read as a run): nothing is authorized by it; burhan autopilot stop ${id} writes the stop mark`;
-
-const need = (project: string, id: string | undefined): { run: Run; stopped: boolean } => {
+export const need = (project: string, id: string | undefined): { run: Run; stopped: boolean } => {
   if (id === undefined || !RUN_ID.test(id)) throw new BurhanError('a run id is needed: 3 to 40 lowercase letters, digits and hyphens (burhan autopilot status lists the runs)');
   const found = readRun(project, id);
   if (found === null) {
@@ -59,6 +53,9 @@ function limit(value: string | undefined, flag: string, min: number, max: number
   return n;
 }
 
+/** What the report and `status` say about CI: the kit never reads a pull request's checks, never waits for them and never parks a story on them. */
+export const CI_NOT_MEASURED = 'CI was not measured: the kit does not read checks; the owner looks at the pull request.';
+
 const counts = (run: Run): string => {
   const done = run.stories.filter((s) => s.state === 'done').length;
   const parked = run.stories.filter((s) => s.state === 'parked').length;
@@ -71,20 +68,9 @@ export function autopilotStart(target: string, o: { by?: string; stories?: strin
   const project = realTarget(target);
   const by = person(o.by, 'authorizes the run');
   if (!ownerNameOk(by)) throw new BurhanError('--by is one to four words of letters, digits and . _ \' -, with no pre-authorized in it: the run record keeps it, and every approval of the run carries it');
-  const broken = unreadableRuns(project);
-  if (broken.length > 0) throw new BurhanError(`${unreadableText(broken[0]!)}; no run starts while such a record is there (its stories are not known)`);
-  const names = (o.stories ?? '').split(',').map((x) => x.trim()).filter((x) => x !== '');
-  if (names.length === 0) throw new BurhanError('--stories is needed: the stories of the run in order, as ids, numbers or slugs separated by commas');
-  if (names.length > MAX_ITEMS) throw new BurhanError(`a run takes at most ${MAX_ITEMS} stories: ${names.length} are listed`);
-  const docs = docsLocation(target, o.docs).abs;
-  const ids: string[] = [];
-  for (const n of names) {
-    const { slug: id, dir } = itemFolder(docs, n, 'autopilot start');
-    if (ids.includes(id)) throw new BurhanError(`story ${id} is listed twice`);
-    const state = readItem(dir, id, project).state;
-    if (NOT_OPEN.includes(state)) throw new BurhanError(`story ${id} is ${state}: a run takes stories that are still open`);
-    ids.push(id);
-  }
+  refuseUnreadableRuns(project);
+  const batch = readBatch(target, project, o.stories, o.docs, 'autopilot start');
+  const ids = batch.map((b) => b.id);
   const hours = limit(o.hours, '--hours', 1, 48, 12);
   const items = limit(o.maxItems, '--max-items', 1, Math.min(MAX_ITEMS, ids.length), ids.length);
   const failures = limit(o.maxFailures, '--max-failures', 1, 5, 2);
@@ -94,11 +80,7 @@ export function autopilotStart(target: string, o: { by?: string; stories?: strin
   const id = o.id ?? `${stamp.slice(0, 8)}-${stamp.slice(8, 12)}-${randomBytes(2).toString('hex')}`;
   const dir = runDir(project, id);
   if (existsSync(dir)) throw new BurhanError(`run ${id} already exists: choose another --id`);
-  for (const r of allRuns(project)) {
-    if (!standing(r.run, started, r.stopped).live) continue;
-    const twice = ids.find((x) => r.run.stories.some((s) => s.id === x && s.state === 'pending'));
-    if (twice !== undefined) throw new BurhanError(`story ${twice} is already in the live run ${r.run.id}`);
-  }
+  refuseLiveClash(project, ids, started);
   const inside = run('git', ['rev-parse', '--is-inside-work-tree'], project);
   if (inside.missing) throw new BurhanError('git is not installed: a run works on its own branch');
   if (inside.status !== 0 || inside.stdout.trim() !== 'true') throw new BurhanError('the project is not a git repository: a run works on its own branch autopilot/<run id>');
@@ -123,6 +105,7 @@ export function autopilotStart(target: string, o: { by?: string; stories?: strin
     rmSync(dir, { recursive: true, force: true });
     throw new BurhanError(`git could not create the branch ${branch}: ${scrub(made.stderr.trim())}; nothing was recorded`);
   }
+  for (const l of warningLines(batch)) io.stdout(`${l}\n`);
   io.stdout(`autopilot start: run ${id} authorized by ${by}\n`);
   io.stdout(`  record: ${AUTOPILOT_DIR}/${id}/${RUN_FILE} (private to this machine, git-ignored)\n`);
   io.stdout(`  branch: ${branch}, created from ${base} at ${record.base.sha.slice(0, 12)} and checked out\n`);
@@ -165,6 +148,7 @@ export function autopilotStatus(target: string, id: string | undefined, io: Io):
   io.stdout(`  limits: ${run.limits.items} items · ${run.limits.failures} failures in a row (now ${run.failures}) · ${run.limits.hours} hours · tokens are not measured\n`);
   io.stdout(`  stories: ${counts(run)}\n`);
   run.stories.forEach((x, i) => io.stdout(`    ${i + 1}. ${x.id} — ${x.state === 'done' ? `done (${x.commit})` : x.state === 'parked' ? `parked: ${x.reason}` : s.live && s.current === x.id ? 'current' : 'waiting'}\n`));
+  io.stdout(`  ${CI_NOT_MEASURED}\n`);
   const approvals = readLog(project, run.id, 'approvals');
   io.stdout(`  approvals made under the authorization (${approvals.length}); your own approvals carry your name in the item files and are not in this list:\n`);
   for (const a of approvals) io.stdout(`    ${String(a.at)} · ${String(a.item)} · ${String(a.gate)}\n`);
@@ -350,7 +334,7 @@ function reportOf(project: string, docs: string, run: Run, stopped: boolean): { 
     '## Findings waiting for you', '', ...(waiting.length === 0 ? ['None.'] : waiting.map((w) => `- ${w}`)), '',
     '## Approvals made under the authorization', '', ...(approvals.length === 0 ? ['None.'] : approvals.map((a) => `- ${String(a.at)} · ${String(a.item)} · ${String(a.gate)}`)), '',
     '## Not measured', '',
-    '- Whether the pull request\'s checks pass: this report does not read them.',
+    `- ${CI_NOT_MEASURED}`,
     '- Tokens spent: the kit does not count them.',
     '- Any platform other than the one the agent ran on, and any manual check nobody ran.', '',
   ];

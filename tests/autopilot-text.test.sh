@@ -46,7 +46,7 @@ while IFS= read -r form; do
   n=$((n + 1))
   check "phase file names \`burhan $form\`" "$phase" has "burhan $form"
 done <<< "$forms"
-check "the usage lists the 9 autopilot commands (never a pass on an empty list)" "$n" has 9
+check "the usage lists the 11 autopilot commands (never a pass on an empty list)" "$n" has 11
 for needle in 'approve story|plan|qc' 'deviation resolve' 'finding decide' 'finding discover'; do
   check "phase file names --under for $needle" "$phase" has "$needle"
 done
@@ -74,4 +74,22 @@ check "autopilot decided is refused once the run ended, so a choice goes in befo
 echo "phase file — bulk discover and the fence limits (QC findings 24 and 25)"
 check "bulk discover is only for a finding out of scope or too big" "$phase" has 'Bulk `finding discover --under` turns every open non-Critical finding into a discovery, so use it only for a finding that is fully out of the item'"'"'s scope or too big for it (its own story); a finding inside the item'"'"'s scope is fixed, not discovered.'
 check "the fence report does not name branch -f, update-ref or gh api merges" "$phase" has 'The fence report also does not name `git branch -f main`, a reset or rebase of main, `git update-ref` or a `gh api` merge call: they share the limit of scripts and `bash -c`, and the permission rules with a pre-push hook are the wall.'
+
+echo "slice 2 (item 028) — plan and resume, the push after each story, no waiting for CI, the batch intake"
+tpl="$(norm < kit/templates/autopilot-batch.md 2>/dev/null)"
+check "the batch template exists" "$([ -f kit/templates/autopilot-batch.md ] && echo yes)" has yes
+for needle in '**<n> questions need you, across <m> stories**' 'WARNING <id>:' '**(material)**' 'recommended, because <one line of why>' 'If you do not answer:' 'The numbers run on from one story to the next and never start again.' 'reply like: 1a 2b 3a …' 'or: all recommendations' 'Delete any section that does not apply'; do
+  check "batch template has: $needle" "$tpl" has "$needle"
+done
+for needle in '## The batch intake' '.burhan/templates/autopilot-batch.md' 'burhan autopilot plan --stories <id,id,…>' 'it only reads, writes nothing and takes no `--by`' 'The agent may run `plan` and `resume`; `start` is the owner'"'"'s alone.'   'numbered on from one story to the next' 'The batch holds as many questions as the stories need' 'copy the answers into each story'"'"'s Q-table before the `start` command is printed' 'The batch has no file of its own: the queue is `run.json`'   'then `burhan autopilot push <run id>`, so finished work is on the remote if the session ends' 'The draft pull request is opened once for the whole run, at its end or when the owner asks, never per story.' 'A push that fails (no remote, no network, a refusal) leaves the story done: say so, go on with the next story and push again after it'   '7. **CI.** The agent waits for nothing: it never reads a pull request'"'"'s checks, never waits for CI and never parks a story on CI, and no command does.' 'CI was not measured: the kit does not read checks, and the owner looks at the pull request.' 'so run `burhan autopilot resume <run id>`: it only reads' '`resume` revives nothing: a stopped run, one past its deadline or at a limit stays ended' 'prints the `start` command for the owner to run for the stories not reached'; do
+  check "phase file has: $needle" "$phase" has "$needle"
+done
+check "the phase file no longer lists the checks as a thing the report says nothing of" "$phase" lacks "(the pull request's checks, tokens, other platforms, any manual check)"
+check "the phase file has no command that waits for CI" "$phase" lacks 'autopilot ci'
+check "the story skill points at the batch template and at plan" "$(norm < kit/skills/shared/burhan-story/SKILL.md)" has 'ask it as one list from `.burhan/templates/autopilot-batch.md`, numbered across all its stories, run `burhan autopilot plan --stories <ids>` (read-only) for the warnings'
+check "features: plan shows the batch first, read-only, with the warnings" "$feat" has '`burhan autopilot plan --stories <ids>` shows them first, read-only, with a WARNING on each architectural story or one that names a scope escalator'
+check "features: the push after each finished story, the pull request at the end or when asked" "$feat" has 'after each finished story, so finished work is on the remote if the session ends, and opens one draft pull request with `burhan autopilot pr` at the end of the run or when you ask'
+check "features: resume reads and revives nothing" "$feat" has '`burhan autopilot resume <run id>` reads an interrupted run, its item files and git'
+check "features: CI is not measured and the agent waits for none" "$feat" has 'neither is CI: the kit does not read checks and the agent waits for none, so you look at the pull request and tell the agent'
+check "features: the old line that nothing resumes is gone" "$feat" lacks 'does not resume an interrupted run by itself'
 t_summary
