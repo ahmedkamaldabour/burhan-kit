@@ -1,5 +1,54 @@
 # Changelog
 
+## 0.10.0 — 2026-11-29
+
+Autopilot mode for a run of stories the owner authorizes in advance, one standard for everything the agent says to the owner, an install step in `init`, and the fixes the first real project and the review before 1.0 showed. One report is removed (see "The turn-end report of an agent-run decision is removed").
+
+### Autopilot mode
+- `burhan autopilot start --by <owner name> --stories a,b` is the owner's advance authorization for one run. It records who, the stories in order, the limits (`--hours`, `--max-items`, `--max-failures`) and the deadline under `.burhan/local/autopilot/<run id>/`, then creates and checks out the branch `autopilot/<run id>`. The agent never runs it.
+- Inside a live run the agent adds `--under autopilot:<run id>` to `approve story|plan|qc`, `deviation resolve` and `finding decide|discover`. The row then carries the stamp `pre-authorized by <owner> in run <id>` where a person's name would stand, and the run's own log gets the line first. The agent never accepts a finding and never leaves a Critical to a discovery. The command is refused (exit 2, nothing written) for a run that is missing, stopped, past its deadline, at its limit or finished, for a story that is not the run's current one, on the wrong branch, for a Paused plan, and with `--by` or `--said`. The run takes one story at a time.
+- `autopilot status`, `stop` (the kill switch: a `STOP` file in the run's folder, after which `--under` is refused), `done` (the story must be QC PASS or Done (no QC)), `park` (the plan is set to Paused, a story that depends on it is parked too), `decided` (a choice the agent made, with its recommendation, listed in the final report) and `report` complete the run.
+- `burhan autopilot plan --stories a,b` is read-only and writes nothing. It prints one WARNING for each story whose route is architectural or whose routing reason names a scope escalator, and one for a route that is not exactly `<type> / <scope>`; `start` prints the same warnings. It reads the routing-reason text and can miss an escalator, so it always warns on architectural scope and says so.
+- `burhan autopilot resume <run id>` is read-only and is for after an interruption: the standing and the limits left, the stories done (with their commits), parked (with the reason) and pending, the story in progress, whether the branch is pushed (read from the local remote-tracking ref, no network), the findings count and one next step. A run that is stopped, expired, at its limit or finished is not revived: the output says why, what may still be shipped, and prints the owner's `autopilot start` command for the stories not reached. Session start names `resume` for a live run.
+- The agent pushes after each story with `burhan autopilot push <run id>`. It pushes only `refs/heads/autopilot/<run id>`, never forced and without tags, and refuses a dirty tree, no story done, no commit after the base, the kill switch and the deadline. A failed push leaves the story done. `burhan autopilot pr <run id>` opens one draft pull request for the whole run with `gh` (without `gh` it says it was not opened and prints the command) and never merges.
+- CI is not measured: `autopilot status` and the final report say "CI was not measured: the kit does not read checks; the owner looks at the pull request", and no command reads checks or waits for them.
+- The setup describes three modes (step, auto, autopilot), recommends and defaults to `auto`, shows autopilot as closed, and refuses `mode: autopilot` in an answers file. `burhan state set <slug> Mode` is refused. A new template, `kit/templates/autopilot-batch.md`, numbers the owner's questions continuously under each story.
+- What the kit does not do: hooks still never block. The turn-end report names a turn that ran `autopilot start`, a run record written by hand, and, while a run is live, a push of another ref, a force push, a merge, a tag, a publish or a checkout of a protected branch. A plain `git push origin main` is not a burhan command, and the run record is a file the agent can write; the wall against those is your own permission rules and a pre-push hook, not burhan.
+- A run record whose `base.sha` or a done story's `commit` is not 7 to 40 hex characters is read as unreadable, and the text `resume` prints from a record goes through a plain-text check.
+
+### One standard for what the agent says to you
+- `burhan finding list` and `burhan guide` print an owner view: a counts header, the most serious first, one line per finding, a reply line such as "1 fixed, 2 discovery, 3 accepted" or "all recommendations", and the agent's commands once as a template. Ten findings are 20 lines and 2,031 characters instead of 48 to 52 lines and 7,321 to 7,850. "accepted" is offered only when a non-Critical finding is open.
+- `burhan finding decide <slug> --said "<your words>" --by <name> --entry "<n> fixed unit:<N>" ...` records your answer on several findings in one run. It checks every entry before it writes anything, keeps your quote in each row, refuses a Critical accepted, a duplicate and an already decided finding, and puts the files back if a write fails.
+- `burhan item finish` names the open gates in full, a finding command no longer prints a `skill:` and `next:` trailer, and an unknown or missing command gets an error and one pointer line instead of the full usage.
+- The kit text, the six skills, the planner and reviewer agents and the story, plan, review, QC and findings templates now say how to talk to you: numbered questions with lettered options, the recommendation marked and a closing "reply like 1a 2b", the decision first, findings as counts then a short table, a short report between sub-units, and a final summary of done, measured, not measured and what is wanted. The sentence that capped a round of questions at about four is removed, so the number of questions per message is no longer limited.
+- `WF_CHAT_LANGUAGE` in `workflow.config` (and the Chat language row of the bindings template) names the language the agent talks to you in. An empty or non-language value is dropped, and session start tells the agent to answer in it.
+
+### The turn-end report of an agent-run decision is removed
+- The turn-end report that flagged an agent-run `approve`, `deviation resolve`, `finding decide` or `finding discover` is gone: the warning gate, the info line, both word lists, and the per-session `approvalword` and `decisionword` files. A word list neither covers every way to answer nor proves who wrote the answer. The rule stays as written text (WORKFLOW §4 D: the agent never approves for you), and the commands still refuse a name that looks like an agent. If you relied on that report, it no longer appears; the check that remains is the one you do when you read the owner view and decide.
+
+### Installing the kit
+- `burhan init --apply` installs the kit when the project has none: as a devDependency by the project's own package manager when it has a `package.json`, otherwise as a private copy in `.burhan/kit/` (`npm i --prefix`: nothing at the project root, nothing machine-wide). The step runs first, is shown in the dry run, and a failed install stops with the command, its exit code and the end of its output and leaves the project as it was. `upgrade --apply` updates an older private copy and leaves a newer one alone; `uninstall` removes it.
+- The kit finder ignores the `_npx` folders where npm keeps its temporary installs, which was the cause of a kit that was found and then missing; it counts the private copy. Session start names the private launcher by its absolute path.
+- A marked block in the project's root `.gitignore` keeps the installed skill and agent files from being ignored. Your own lines stay byte-identical, burhan never creates the file, only an existing one, and only when git hides a file burhan installed; a second run changes nothing and `uninstall` removes only its block. `doctor` and `setup` say so. The README's first step is `npx burhan-kit`.
+
+### Smaller fixes
+- `burhan status` and `burhan verify` refuse a link that leaves the project, and `verify` writes its record through a no-follow open.
+- The CLI reads every `WF_*_REGEX` pattern with the hooks' own linear matcher (`src/lib/pattern.ts`), so there is one reading everywhere and no hang; a source test keeps any file from building a regular expression from a user pattern. A pattern that only meant something in JavaScript (`\d`, a back-reference) now reads the way the hooks read it.
+- Every item writer refuses a file that is not valid UTF-8 and leaves it byte-identical; `autopilot park` reads every plan before its first write.
+- The tests of the private kit copy run on Windows (the fake kit leaves `burhan.cmd` and folders are removed with `rmSync`).
+
+### Not measured
+- Windows and macOS on this machine for any of the above (ci ran them on Windows and macOS: the push of 6423e90 was green on both, run 46208122049), and a live Claude or Codex session following the new text, the owner view and the autopilot commands.
+- The install step over a real network, and with pnpm, yarn or bun: only an offline install of a packed tarball, with a fake npm, was run.
+- A real remote or `gh pr create` for `autopilot push` and `pr`; CI itself, which no command reads.
+- The removal of the turn-end report by a hand run; the proof is a test that failed before the removal and passes after.
+- The Arabic wording of the setup and the READMEs, read by a native reader.
+
+### Upgrading from 0.9.1
+- Installed projects need `upgrade --apply` (`npx burhan-kit upgrade --apply`) for the kit text, the skills and the hooks; the commands ship with the package. Until then a project keeps its old hooks, including the old kit finder.
+- `init --apply` in a project with no kit installs one: read its dry run first, since it starts your package manager.
+- Nothing in `workflow.config` has to change. `WF_CHAT_LANGUAGE` is optional.
+
 ## 0.9.1 — 2026-11-21
 
 The kit runs with no network, ships its own process skills, answers `--help` for every command, and fixes small gaps found since 0.9.0.
