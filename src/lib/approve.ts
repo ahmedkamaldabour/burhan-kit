@@ -7,7 +7,7 @@ import { putFile, realTarget } from './fs-safe.js';
 import { gateOf, gateOpen, gateSentence, readItemFindings } from './findings.js';
 import { openMaterial, tickMatching } from './gate-tick.js';
 import { placeholderReport } from './placeholders.js';
-import { fenced, itemFolder, overallStatus, planPath, planRoute, readOr, routeNeeds, RUNGS, setFieldLine, units, withRung } from './item-files.js';
+import { fenced, itemFolder, overallStatus, planPath, planRoute, readOr, routeNeeds, RUNGS, setFieldLine, units, withRung, readForWrite } from './item-files.js';
 import { assertInside, oneLine, today } from './item-io.js';
 import { latestQcFile } from './items.js';
 import { readProjectConfig } from './config.js';
@@ -60,11 +60,11 @@ export function approve(target: string, what: string | undefined, slug: string |
   const by = act.name;
   const date = today();
   const planFile = planPath(dir, s);
-  const plan = readOr(planFile);
+  const plan = readForWrite(planFile);
 
   if (what === 'story') {
     const path = join(dir, `${s}-story.md`);
-    const story = readOr(path);
+    const story = readForWrite(path);
     if (story === null) throw new BurhanError(`item "${s}" has no story`);
     if (storyIsApproved(story)) { io.stdout('approve: the story is already approved\n'); return 0; }
     const left = placeholderReport(project, story, 'story');
@@ -117,7 +117,7 @@ export function approve(target: string, what: string | undefined, slug: string |
   }
 
   const qcFile = latestQcFile(dir, s);
-  const qc = readOr(qcFile);
+  const qc = readForWrite(qcFile);
   if (qc === null) throw new BurhanError('there is no QC report to accept');
   const faults = checkText('qc', qc);
   if (faults.length > 0) throw new BurhanError(`the QC report has a fault: ${faults[0]!.code}`);

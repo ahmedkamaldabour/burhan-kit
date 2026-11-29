@@ -1,6 +1,7 @@
 import { evidenceMatches } from '../hooks/core/evidence-cmd.mjs';
 import { readProjectConfig, refusedLineOf } from './config.js';
-import { ereToJs, isPiped, tryReadLedger, type LedgerRecord } from './evidence.js';
+import { isPiped, tryReadLedger, type LedgerRecord } from './evidence.js';
+import { patternOf } from './pattern.js';
 import { editAfter, itemRecordsQuiet, judgeVerify, type ItemRecords, type VerifyJudgement } from './verify.js';
 
 /** Whether the ledger holds a passing run of the whole test suite after the last code edit.
@@ -30,7 +31,7 @@ export interface RecordSaid { kind: 'proven' | 'failed' | 'stated' | 'none'; com
 /** How the `why` of a ledger answer starts when the ledger folder could not be listed; `fullRunLine` reads it to say the ledger was not looked at. */
 export const UNREADABLE = 'the evidence ledger could not be read';
 
-const compile = (ere: string | undefined): RegExp | null => { try { return ere ? new RegExp(ereToJs(ere)) : null; } catch { return null; } };
+const compile = patternOf;
 
 /** Said after "cannot tell" when the full-run pattern is empty or not usable: the command that fixes it (the kit command is in `.burhan/bindings.md`). */
 export const FULL_HINT = "to say which command runs the whole suite, use the kit command's setup --set full='^<command>$'";

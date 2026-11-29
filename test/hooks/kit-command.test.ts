@@ -39,10 +39,11 @@ test('Windows: burhan.cmd or burhan.exe, a ; PATH, the Path spelling; the sh shi
 test('kitInstallCommand and kitMissing', () => {
   assert.equal(kitInstallCommand(true, '0.9.0'), 'npm i -D burhan-kit@0.9.0');
   assert.equal(kitInstallCommand(true, null), 'npm i -D burhan-kit');
-  assert.equal(kitInstallCommand(false, '0.9.0'), 'npm i -g burhan-kit');
+  assert.equal(kitInstallCommand(false, '0.9.0'), 'npm i --prefix .burhan/kit burhan-kit@0.9.0');
+  assert.equal(kitInstallCommand(false, null), 'npm i --prefix .burhan/kit burhan-kit');
   assert.equal(kitMissing('/proj', fake(['/proj/node_modules/.bin/burhan']), '1.2.3'), null);
   assert.equal(kitMissing('/proj', fake(['/proj/package.json']), '1.2.3'), 'npm i -D burhan-kit@1.2.3');
-  assert.equal(kitMissing('/proj', fake([]), '1.2.3'), 'npm i -g burhan-kit');
+  assert.equal(kitMissing('/proj', fake([]), '1.2.3'), 'npm i --prefix .burhan/kit burhan-kit@1.2.3');
 });
 
 test('the real probe: an executable file in node_modules/.bin counts, one with no execute bit does not', { skip: posixOnly }, () => {

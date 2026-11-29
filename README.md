@@ -42,20 +42,17 @@ You choose the proposed checks. The agent names the route (how much process this
 
 ## Quick start
 
-**Requirements:** Node 22+; Claude Code 2.1.139 or newer and/or Codex with its hooks trusted; the kit installed in the project (`npm i -D burhan-kit`) or on the PATH (`npm i -g burhan-kit`). In these docs `burhan` means the project's kit command, the one in `.burhan/bindings.md`: `npx burhan-kit` runs the copy installed in the project, and a plain `burhan` works only where it is on the PATH. burhan does not run npm: when setup finds no kit command it prints the install command for you to run.
+**Requirements:** Node 22+; Claude Code 2.1.139 or newer and/or Codex with its hooks trusted; the kit in the project, which `init` and `setup` install for you: `npm i -D burhan-kit` when the project has a `package.json`, a private copy in `.burhan/kit/` when it has none (a `burhan` already on the PATH counts too). In these docs `burhan` means the project's kit command, the one in `.burhan/bindings.md`: `npx burhan-kit` runs the copy installed in the project, `node .burhan/kit/node_modules/burhan-kit/dist/cli.js` runs the private copy, and a plain `burhan` works only where it is on the PATH. The install runs once and needs the network; when it fails, burhan prints the command and the end of its output and writes no file.
 
-1. Nothing else to install: burhan ships its own process skills (story, plan, build, debug, review, done) and step 2 installs them.
-
-2. In the project root, with Node 22 or newer, run:
+1. In the project root, with Node 22 or newer, run:
 
    ```bash
    npx burhan-kit
-   npx burhan-kit doctor
    ```
 
-   Setup asks questions, shows a summary, and writes only after confirmation. Existing hooks stay. On Codex, [trust the project hooks](https://github.com/ahmedkamaldabour/burhan-kit/blob/main/docs/configuration.md#codex-trust-the-hooks) in `/hooks`; otherwise they do not run. A healthy setup says `all 6 hooks wired`.
+   Setup asks questions, shows a summary, and writes only after confirmation. It installs the kit in the project first, so there is nothing else to install: burhan ships its own process skills too (story, plan, build, debug, review, done). Existing hooks stay. On Codex, [trust the project hooks](https://github.com/ahmedkamaldabour/burhan-kit/blob/main/docs/configuration.md#codex-trust-the-hooks) in `/hooks`; otherwise they do not run. `npx burhan-kit doctor` checks the result: a healthy setup says `all 6 hooks wired`.
 
-3. Open a **new** agent session in the project. Type `start` (any first message works); or use `/burhan:onboard` in Claude Code; or type `Follow .burhan/commands/onboard.md` in Codex. The agent proposes project checks and understanding for your approval.
+2. Open a **new** agent session in the project. Type `start` (any first message works); or use `/burhan:onboard` in Claude Code; or type `Follow .burhan/commands/onboard.md` in Codex. The agent proposes project checks and understanding for your approval.
 
 Start a task with `/burhan:e2e <slug>` in Claude Code. In Codex, follow the command file under `.burhan/commands/`. The next section walks through a first task; the sections after it explain each part, and Reference at the end is for lookup.
 
@@ -81,18 +78,19 @@ A smaller route skips the stops it does not need (see Routes). At any point `bur
 ```text
 .burhan/
   WORKFLOW.md SETUP.md VERSION phases/ templates/ commands/ skills/ hooks/  kit-owned; upgrade refreshes
+  kit/                                                            private copy of the kit, only when there is no package.json; git-ignored
   bindings.md workflow.config                                     yours; commit and review
   PROJECT.md context/                                             shared project memory, when onboarded
   local/PROGRESS.md                                               per developer; git-ignored
   work/NNN-slug/                                                  task files; private with init, in git if you choose so in setup
   discovery/                                                      side findings; private with init, in git if you choose so in setup
-  .gitignore                                                      ignores local/, work/, discovery/
+  .gitignore                                                      ignores local/, work/, discovery/, kit/
 .claude/ or .codex/                                               hook settings and agent bindings
 .claude/skills/burhan-*/                                          Claude Code only: managed copies of the skills
 CLAUDE.md or AGENTS.md                                            marked burhan block; outside text stays yours
 ```
 
-Do not edit kit-owned files. `upgrade` refreshes them. Keep `bindings.md`, `workflow.config`, memory, and shared task files in version control.
+Do not edit kit-owned files. `upgrade` refreshes them. Keep `bindings.md`, `workflow.config`, memory, and shared task files in version control. `.burhan/kit/` is git-ignored: a teammate who clones the project runs `npx burhan-kit init --agents claude --apply` once to get their own copy. When your root `.gitignore` makes git ignore files burhan installs (the skills and agents under `.claude/`, for example), `init`, `setup` and `upgrade --apply` add the lines that keep them in one marked block at the end of that file, and `uninstall --apply` removes it; the rest of your file is never changed, and burhan never creates one.
 
 A task folder is named `NNN-slug`, for example `work/012-slugify/`: `item new` takes the next number (the highest plus one), and every command accepts the number, the plain slug or the full name. A folder made before numbering keeps its name. `skills/` holds the six process skills that come with the kit (see Reference); a skill of yours with the same name in `.claude/skills/` is never overwritten.
 
@@ -295,9 +293,9 @@ Several sessions can work on separate tasks. Keep one task per session. Shared c
 
 ### Safety and rollback
 
-`init`, `upgrade`, and `uninstall` are dry runs until `--apply`. Setup validates before its first write. Upgrade refreshes kit files and merges exact hook entries without overwriting `workflow.config` or `bindings.md`. Writes through a link outside the project are refused unless you explicitly allow them.
+`init`, `upgrade`, and `uninstall` are dry runs until `--apply`. Setup validates before its first write. `init` and `setup` install the kit first (once, with the network) and stop there when that fails; `upgrade` only updates a private copy that is older than this CLI. Upgrade refreshes kit files and merges exact hook entries without overwriting `workflow.config` or `bindings.md`. Writes through a link outside the project are refused unless you explicitly allow them.
 
-Uninstall removes the kit folders under `.burhan/` whole: `WORKFLOW.md`, `SETUP.md`, `VERSION`, `phases`, `templates`, `commands`, `skills`, and `hooks`. Under `.claude/` it removes only the files that carry burhan's mark: the skill copies, commands and agents burhan wrote; a file of yours is never removed. It keeps `workflow.config`, `bindings.md`, `.burhan/local/`, and task files unless you add `--all`. `--all` removes the private `work/` and `discovery/` folders; a shared task folder you pointed `WF_DOCS_DIR` at is never removed.
+Uninstall removes the kit folders under `.burhan/` whole: `WORKFLOW.md`, `SETUP.md`, `VERSION`, `phases`, `templates`, `commands`, `skills`, `hooks`, and `kit` (the private copy). Under `.claude/` it removes only the files that carry burhan's mark: the skill copies, commands and agents burhan wrote; a file of yours is never removed. It keeps `workflow.config`, `bindings.md`, `.burhan/local/`, and task files unless you add `--all`. `--all` removes the private `work/` and `discovery/` folders; a shared task folder you pointed `WF_DOCS_DIR` at is never removed.
 
 ### Limits
 

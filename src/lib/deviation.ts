@@ -3,7 +3,7 @@ import { BurhanError } from './errors.js';
 import { putFile, realTarget } from './fs-safe.js';
 import { actor } from './approve.js';
 import { approvalLine, choiceLine, logBefore } from './autopilot-under.js';
-import { deviations, itemFolder, overallStatus, planPath, readOr, traceUnit, units, withDeviationResolved, withDeviationRow, withDeviationTrace } from './item-files.js';
+import { deviations, itemFolder, overallStatus, planPath, traceUnit, units, withDeviationResolved, withDeviationRow, withDeviationTrace, readForWrite } from './item-files.js';
 import { assertInside, today } from './item-io.js';
 import { docsLocation } from './status.js';
 
@@ -24,7 +24,7 @@ export function deviationAdd(target: string, slug: string | undefined, o: { unit
   const project = realTarget(target);
   const { slug: s, dir } = itemFolder(docsLocation(target, o.docs).abs, slug, 'deviation add');
   const file = planPath(dir, s);
-  const plan = readOr(file);
+  const plan = readForWrite(file);
   if (plan === null) throw new BurhanError(`item "${s}" has no implementation plan`);
   const status = overallStatus(plan);
   if (status !== 'Approved' && status !== 'In progress') throw new BurhanError(`the plan is ${status ?? 'without a status'}: a deviation is recorded while the plan is Approved or In progress`);
@@ -74,7 +74,7 @@ export function deviationResolve(target: string, slug: string | undefined, n: st
   if ((o.approved === true) === (o.rejected === true)) throw new BurhanError('deviation resolve needs exactly one of --approved or --rejected');
   if (n === undefined || !/^\d+$/.test(n)) throw new BurhanError('deviation resolve needs the row number: deviation resolve <slug> <n> --approved|--rejected --by <name>');
   const file = planPath(dir, s);
-  const plan = readOr(file);
+  const plan = readForWrite(file);
   if (plan === null) throw new BurhanError(`item "${s}" has no implementation plan`);
   const row = deviations(plan).find((d) => d.n === Number(n));
   if (row === undefined) throw new BurhanError(`the Deviations table has no row ${n}`);
@@ -101,7 +101,7 @@ export function deviationDone(target: string, slug: string | undefined, n: strin
   if (unit === null) throw new BurhanError('--in is needed, in the form unit:<N>: the sub-unit of the plan that carried the approved change out');
   if (o.by !== undefined) throw new BurhanError('deviation done carries no owner\'s name: leave out --by (the trace is your own claim, not the owner\'s decision)');
   const file = planPath(dir, s);
-  const plan = readOr(file);
+  const plan = readForWrite(file);
   if (plan === null) throw new BurhanError(`item "${s}" has no implementation plan`);
   const row = deviations(plan).find((d) => d.n === Number(n));
   if (row === undefined) throw new BurhanError(`the Deviations table has no row ${n}`);

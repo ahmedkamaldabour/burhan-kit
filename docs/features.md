@@ -151,7 +151,7 @@ The audit also warns when a work-item file changed but the state file did not (`
 - **Arabic setup:** `npx burhan-kit setup --lang ar` asks its questions in Arabic, and the prompt router understands Arabic phrases.
 
 ### Setup, doctor, upgrade
-- **What it is:** `npx burhan-kit` in a terminal asks four questions (five when you use both agents), shows a summary and writes nothing until you confirm; `setup --agent` prints the same questions for an agent to ask. `init`, `upgrade` and `uninstall` are dry runs until `--apply`. `doctor` is a read-only health check: runtime, kit version, config, hooks wired, Claude Code version, Codex trust, memory baseline, state file size.
+- **What it is:** `npx burhan-kit` in a terminal asks four questions (five when you use both agents), shows a summary and writes nothing until you confirm; `setup --agent` prints the same questions for an agent to ask. `init`, `upgrade` and `uninstall` are dry runs until `--apply`; `init` and `setup` also install the kit in the project first (a devDependency, or a private copy in `.burhan/kit/` when there is no `package.json`), and add a block to your root `.gitignore` when it makes git ignore files burhan installs. `doctor` is a read-only health check: runtime, kit version, config, hooks wired, Claude Code version, Codex trust, memory baseline, state file size.
 - **When it shows up:** at install and whenever you want a check.
 - **Example:** `0 fail · 0 warn · 14 ok · 1 skip`
 - **Limit:** see [upgrading and rollback](https://github.com/ahmedkamaldabour/burhan-kit/blob/main/docs/upgrading.md) and [CI and Windows](https://github.com/ahmedkamaldabour/burhan-kit/blob/main/docs/ci-and-windows.md).

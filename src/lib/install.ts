@@ -9,10 +9,12 @@ import { BurhanError } from './errors.js';
 import { isWritable, putFile, realTarget, replaceDir, resolveWritePath } from './fs-safe.js';
 import { agentInstalled, burhanHookKeys, mergeHooks, validHooksFile, type Settings } from './hooks-merge.js';
 import { kitDir, nodeHooksDir, readVersion } from './kit.js';
+import { ignoredCommittedSetupFiles } from './committed-files.js';
+import { kitRowFor, planKitStep, type KitOption, type KitStep } from './kit-install.js';
+import { BLOCK_END, BLOCK_START, blockLinesOf, withBlock } from './root-gitignore.js';
 import { PHASES, skillName } from '../hooks/core/skill-table.mjs';
 
 /** The Kit command row of bindings.md names how this project runs the kit CLI. */
-export const KIT_COMMAND = '`npx burhan-kit`';
 const KIT_ROW = /^(\| \*\*Kit command\*\* \| )\*\(.*\)\*( \| — \|)$/m;
 
 export const AGENTS: readonly Agent[] = ['claude', 'codex'];
@@ -27,7 +29,8 @@ const BOOT_FILE: Record<Agent, string> = { claude: 'CLAUDE.md', codex: 'AGENTS.m
 const COMMANDS = ['e2e', 'qc', 'onboard'];
 
 /** keepProjectFiles: never create workflow.config / bindings.md from the templates — `burhan setup` writes them itself, first. */
-export interface InstallOptions { mode: 'init' | 'upgrade'; target: string; agents: Agent[] | null; apply: boolean; bootstrap: boolean; keepProjectFiles?: boolean; /** `init`/`upgrade` only: write a hooks file that resolves outside the project. */ allowOutsideSettings?: boolean }
+export interface InstallOptions { mode: 'init' | 'upgrade'; target: string; agents: Agent[] | null; apply: boolean; bootstrap: boolean; keepProjectFiles?: boolean; /** `init`/`upgrade` only: write a hooks file that resolves outside the project. */ allowOutsideSettings?: boolean;
+  /** The install step: with it, a kit command that is not found is installed (or named) before any burhan file is written. Left out, the plan has no such step. */ kit?: KitOption }
 
 export function parseAgents(s: string): Agent[] {
   const list = s.split(',').filter(Boolean);
@@ -73,10 +76,13 @@ function nodeRuntimeProblem(): string | null {
 
 /** A file the plan writes or removes; `rel` is project-relative, forward slashes. Kit files are listed at
  *  directory level (trailing `/`, e.g. `.burhan/hooks/core/`) because the whole directory is replaced. */
-export interface PlannedFile { rel: string; existed: boolean; action: 'create' | 'modify' | 'remove'; kind: 'kit' | 'config' | 'hooks' | 'bootstrap' | 'managed' | 'gitignore' | 'state' }
+export interface PlannedFile { rel: string; existed: boolean; action: 'create' | 'modify' | 'remove'; kind: 'kit' | 'config' | 'hooks' | 'bootstrap' | 'managed' | 'gitignore' | 'rootignore' | 'state' }
 /** A hooks file whose real path is outside the project: a write would edit someone else's file. */
 export interface OutsideFile { rel: string; real: string }
-export interface InstallPlan { version: string; target: string; blocked: string[]; outside: OutsideFile[]; steps: { say: string; run?: () => void }[]; files: PlannedFile[]; agents: Agent[] }
+export interface InstallPlan { version: string; target: string; blocked: string[]; outside: OutsideFile[]; steps: { say: string; run?: () => void }[]; files: PlannedFile[]; agents: Agent[];
+  /** The step that installs the kit; it runs first, before every write, and a failure stops there. null: nothing to install. */ kit: KitStep | null;
+  /** The Kit command row of bindings.md this project gets. */ kitRow: string;
+  /** The lines of burhan's block in the root `.gitignore` after this plan (it adds to the block or makes it); null: the root `.gitignore` needs no change. */ rootIgnore: string[] | null }
 
 /** Every path whose write would land outside the project, as the kernel resolves it (a link to a file, links in parent folders, a dangling
  *  link, a loop). Several files of one folder that land in one other folder are reported once, as the folder. */
@@ -138,6 +144,8 @@ export function planInstall(o: InstallOptions): InstallPlan {
   if (agents.length === 0) throw new BurhanError('no agents given and none installed — pass --agents claude[,codex]');
   const alsoSwitched = agents.filter((a) => !requested.includes(a));
   const kitDirs = ['phases', 'templates', 'commands', 'skills', NODE_DIR];
+  const kitStep = o.kit === undefined ? null : planKitStep(target, version, o.kit);
+  const kitRow = kitRowFor(target, kitStep);
   const MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/; // a leading letter or digit: `model: -` is YAML for a list
   const notes: string[] = [];
   // Managed Claude files beside the commands. Each either should exist with this text, or should not
@@ -178,7 +186,7 @@ export function planInstall(o: InstallOptions): InstallPlan {
   const blocks = new Map<Agent, { content: string; editedInside: boolean }>();
   const gi = join(W, '.gitignore');
   const giText = existsSync(gi) && statSync(gi).isFile() ? readFileSync(gi, 'utf8') : null;
-  const giMissing = ['/local/', '/work/', '/discovery/'].filter((rule) => !(giText ?? '').split(/\r?\n/).includes(rule));
+  const giMissing = ['/local/', '/work/', '/discovery/', '/kit/'].filter((rule) => !(giText ?? '').split(/\r?\n/).includes(rule));
   const giNeeded = giMissing.length > 0;
   // Project-owned files are written only when absent; existing ones are never touched, so not checked.
   const writes: string[] = [join(W, 'WORKFLOW.md'), join(W, 'SETUP.md'), join(W, 'VERSION'),
@@ -219,7 +227,7 @@ export function planInstall(o: InstallOptions): InstallPlan {
   const relOf = (abs: string): string => (abs.startsWith(target + sep) ? abs.slice(target.length + 1) : abs).split(sep).join('/');
   // The folder the Node hooks are copied into (`.burhan/hooks`) is a parent of what `replaceDir` writes, so a link there leaks the copy; and the
   // backup of a hand-edited managed block is a file of its own.
-  const targets = [...writes, join(W, dirname(NODE_DIR)),
+  const targets = [...writes, join(W, dirname(NODE_DIR)), ...(kitStep?.kind === 'private' || kitStep?.kind === 'update' ? [join(W, 'kit')] : []),
     ...[...blocks.keys()].map((a) => join(target, BOOT_FILE[a])),
     ...[...blocks].filter(([, b]) => b.editedInside).map(([a]) => join(target, BOOT_FILE[a]) + '.burhan-backup')];
   for (const f of outsideLandings(target, targets.map((abs) => ({ rel: relOf(abs), abs }))))
@@ -232,6 +240,9 @@ export function planInstall(o: InstallOptions): InstallPlan {
     const bad = canReplace(join(W, d));
     if (bad) blocked.push(`${bad} is not writable`);
   }
+  // The install step writes package.json and the lockfile (a project with its own package manager) or the private folder: --apply refuses before it starts a program when it cannot.
+  if (kitStep?.kind === 'package' && !isWritable(join(target, 'package.json'))) blocked.push(`${join(target, 'package.json')} is not writable`);
+  if ((kitStep?.kind === 'private' || kitStep?.kind === 'update') && !canWrite(join(W, 'kit'))) blocked.push(`${join(W, 'kit')} is not writable`);
 
   // ---------------------------------------------------------------- 2. plan
   const steps: { say: string; run?: () => void }[] = [];
@@ -267,11 +278,11 @@ export function planInstall(o: InstallOptions): InstallPlan {
 
   if (giNeeded) file('.burhan/.gitignore', 'gitignore');
   if (giNeeded)
-    step('.burhan/.gitignore ← /local/, /work/, /discovery/ (private files stay out of git)', () =>
+    step('.burhan/.gitignore ← /local/, /work/, /discovery/, /kit/ (private files stay out of git)', () =>
       putFile(gi, (giText && !giText.endsWith('\n') ? giText + '\n' : giText ?? '') + giMissing.join('\n') + '\n'));
 
   if (existsSync(join(W, 'bindings.md'))) step('bindings.md exists — kept as is (your WORKFLOW §1)');
-  else if (!o.keepProjectFiles) { file('.burhan/bindings.md', 'config'); step('bindings.md ← templates/bindings.md (fill it in: WORKFLOW §1)', () => putFile(join(W, 'bindings.md'), readFileSync(join(kit, 'templates/bindings.md'), 'utf8').replace(KIT_ROW, (_m, a: string, b: string) => `${a}${KIT_COMMAND}${b}`))); }
+  else if (!o.keepProjectFiles) { file('.burhan/bindings.md', 'config'); step('bindings.md ← templates/bindings.md (fill it in: WORKFLOW §1)', () => putFile(join(W, 'bindings.md'), readFileSync(join(kit, 'templates/bindings.md'), 'utf8').replace(KIT_ROW, (_m, a: string, b: string) => `${a}${kitRow}${b}`))); }
   if (existsSync(join(W, 'workflow.config'))) step('workflow.config exists — kept as is');
   else if (!o.keepProjectFiles) { file('.burhan/workflow.config', 'config'); step('workflow.config ← workflow.config.example (fill it in, with bindings.md)', () => putFile(join(W, 'workflow.config'), readFileSync(join(kit, 'workflow.config.example')))); }
 
@@ -329,10 +340,29 @@ export function planInstall(o: InstallOptions): InstallPlan {
       try { mkdirSync(dirname(stateAbs), { recursive: true }); writeFileSync(stateAbs, STATE_TEXT, { flag: 'wx' }); } catch (e) { if (!['EEXIST', 'EACCES', 'EPERM', 'EROFS'].includes((e as NodeJS.ErrnoException).code ?? '')) throw e; }
     });
   }
+  // The project's root .gitignore: when it makes git ignore files burhan installs, burhan adds the lines that keep them to ONE block between its own markers (shown here, written with --apply, removed by uninstall).
+  // The lines come from `ignoredCommittedSetupFiles` and nowhere else; the person's own lines are never changed. No root .gitignore, no git work tree, or nothing ignored: nothing is written.
+  let rootIgnore: string[] | null = null;
+  const rootGi = join(target, '.gitignore');
+  if (existsSync(rootGi) && statSync(rootGi).isFile()) {
+    const raw = readFileSync(rootGi);
+    const text = raw.toString('utf8');
+    if (!Buffer.from(text, 'utf8').equals(raw)) step('NOTE: .gitignore is not valid UTF-8, so burhan did not add its block to it (fix the file, then run the command again)');
+    else {
+      const next = withBlock('.gitignore', text, ignoredCommittedSetupFiles(target, files));
+      if (next !== null) {
+        rootIgnore = blockLinesOf('.gitignore', next);
+        files.push({ rel: '.gitignore', existed: true, action: 'modify', kind: 'rootignore' });
+        step(`.gitignore ← burhan's block (git ignores files burhan installs; your own lines stay as they are):\n${[BLOCK_START, ...rootIgnore, BLOCK_END].map((l) => `      ${l}`).join('\n')}`, () => putFile(rootGi, next));
+        if (!isWritable(rootGi)) blocked.push(`${rootGi} is not writable`);
+        for (const f of outsideLandings(target, [{ rel: '.gitignore', abs: rootGi }])) if (!outside.some((o) => o.rel === f.rel)) outside.push(f);
+      }
+    }
+  }
   const problem = nodeRuntimeProblem();
   if (problem) step(`NOTE: the hooks run on Node ≥ 22 — ${problem}. Install a current Node and put it first on PATH: the agent runs the \`node\` it finds there.`);
 
-  return { version, target, blocked, outside, steps, files, agents };
+  return { version, target, blocked, outside, steps, files, agents, kit: kitStep, kitRow, rootIgnore };
 }
 
 const DEFAULT_STATE = '.burhan/local/PROGRESS.md';
@@ -364,6 +394,11 @@ export function install(o: InstallOptions, io: Io): number {
   io.stdout(o.apply ? `burhan ${version} → ${target}\n` : `DRY RUN — burhan ${version} → ${target} (nothing will change; add --apply)\n`);
   for (const b of blocked) io.stdout(`  BLOCKED: ${b} — --apply would stop here and change nothing; make it writable (or run the command outside the agent's sandbox)\n`);
   for (const f of outside) io.stdout(`  OUTSIDE: ${f.rel} → ${f.real} is outside the project — ${refused ? '--apply would refuse and change nothing (add --allow-outside-links, or the older --allow-outside-settings, to write it)' : 'written because of --allow-outside-links'}\n`);
+  // The install step comes first and runs before any file is written: when it fails nothing of burhan is on disk, and the error says why.
+  if (plan.kit !== null) {
+    io.stdout(`  ${plan.kit.say}\n`);
+    if (o.apply && plan.kit.run !== null) plan.kit.run();
+  }
   for (const s of steps) {
     io.stdout(`  ${s.say}\n`);
     if (o.apply) runStep(s); // per step, so a failure leaves the same partial output as before

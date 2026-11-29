@@ -39,6 +39,7 @@ import { resolve } from 'node:path';
 import { statSync } from 'node:fs';
 import { clackPrompter, numberedPrompter, withFallback } from './lib/setup/prompter.js';
 import { runWizard } from './lib/setup/wizard.js';
+import type { KitSeam } from './lib/kit-install.js';
 import { agentInstructions, runAnswers } from './lib/setup/agent.js';
 import { messages } from './lib/setup/messages.js';
 import { parseSetArgs, setStack, stackInstructions } from './lib/setup/stack.js';
@@ -203,7 +204,8 @@ function helpText(cmd: string | undefined, rest: string[]): string | null {
 }
 
 /** `seams` are for tests: `unnumberedItems` makes `item new` use the plain slug as the folder name (an item in the older shape), so the tests of the other commands keep their names. */
-export interface Seams { unnumberedItems?: boolean; /** runs git and gh for the autopilot commands: a test hands one that records the calls, so nothing real is pushed or opened */ runner?: Runner }
+export interface Seams { unnumberedItems?: boolean; /** runs git and gh for the autopilot commands: a test hands one that records the calls, so nothing real is pushed or opened */ runner?: Runner;
+  /** the install step of `init` and `setup` (what it looks at and the program it starts): the CLI entry hands the real ones, a test hands a probe and a runner that records. Left out, no install step is planned. */ kitInstall?: KitSeam }
 
 export async function runCli(argv: string[], io: Io, setupFilesystem?: SetupFilesystem, seams: Seams = {}): Promise<number> {
   const [cmd, ...rest] = argv;
@@ -234,6 +236,8 @@ export async function runCli(argv: string[], io: Io, setupFilesystem?: SetupFile
           mode: cmd, target: cmd === 'init' ? positionals[0] ?? io.cwd : at(positionals[0]),
           agents: values.agents === undefined ? null : parseAgents(values.agents),
           apply: values.apply === true, bootstrap: values['no-bootstrap'] !== true, allowOutsideSettings: values['allow-outside-links'] === true || values['allow-outside-settings'] === true,
+          // init installs a kit that is not there; upgrade only names it (and updates a private copy that is another version)
+          ...(seams.kitInstall === undefined ? {} : { kit: { seam: seams.kitInstall, whenMissing: cmd === 'init' ? 'install' as const : 'say' as const } }),
         }, io);
       }
       case 'status': {
@@ -456,18 +460,18 @@ export async function runCli(argv: string[], io: Io, setupFilesystem?: SetupFile
         if (dirs.length > 1) throw new BurhanError(`unexpected argument: ${dirs[1]}`);
         const target = at(dirs[0]);
         if (values.agent) { io.stdout(agentInstructions(target, lang, homedir())); return 0; }
-        if (values.answers !== undefined) return runAnswers(target, values.answers, values.apply === true, io, lang, homedir(), setupFilesystem, { allowOutside });
+        if (values.answers !== undefined) return runAnswers(target, values.answers, values.apply === true, io, lang, homedir(), setupFilesystem, { allowOutside, kitInstall: seams.kitInstall });
         if (values.apply) throw new BurhanError('--apply needs --answers <file>');
         if (values.stack) { io.stdout(stackInstructions(lang) + '\n'); return 0; }
         if (values.set) return await setStack(target, parseSetArgs(pairs), { force: values.force === true, allowOutside }, io);
-        return await setupWizard(target, io, lang, allowOutside);
+        return await setupWizard(target, io, lang, allowOutside, seams.kitInstall);
       }
       case '--version': case '-v':
         io.stdout(readVersion() + '\n'); return 0;
       case '--help': case '-h': case 'help':
         io.stdout(USAGE); return 0;
       case undefined:
-        if (io.interactive) return await setupWizard(at(), io, 'en', false);
+        if (io.interactive) return await setupWizard(at(), io, 'en', false, seams.kitInstall);
         io.stderr('burhan: no command given\n'); io.stderr(`${POINTER}\n`); return 2;
       default:
         io.stderr(`burhan: unknown command: ${cmd}\n`); io.stderr(`${POINTER}\n`); return 2;
@@ -480,11 +484,11 @@ export async function runCli(argv: string[], io: Io, setupFilesystem?: SetupFile
 }
 
 /** The terminal wizard: clack when it loads, numbered lists when it does not or breaks mid-way (AC-08). */
-async function setupWizard(target: string, io: Io, lang: 'en' | 'ar', allowOutside: boolean): Promise<number> {
+async function setupWizard(target: string, io: Io, lang: 'en' | 'ar', allowOutside: boolean, kitInstall?: KitSeam): Promise<number> {
   if (!io.interactive) { io.stderr(messages(lang).wizard.terminalOnly + '\n'); return 2; }
   const numbered = (): ReturnType<typeof numberedPrompter> => numberedPrompter(process.stdin, process.stdout);
   const clack = await clackPrompter();
   const p = clack ? withFallback(clack, numbered) : numbered();
-  try { return await runWizard(target, io, p, lang, homedir(), allowOutside); }
+  try { return await runWizard(target, io, p, lang, homedir(), allowOutside, kitInstall?.probe, kitInstall); }
   finally { p.close?.(); }
 }

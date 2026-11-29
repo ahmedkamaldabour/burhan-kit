@@ -312,7 +312,7 @@ check "features: the index example shows the number as #003 · slugify" "$(cat d
 echo "kit-command-and-full-run: the kit command, the requirements and the full= key"
 check "configuration: burhan means the project's kit command" "$cfgdoc" has "\`burhan\` means the project's kit command"
 check "configuration: the install commands" "$cfgdoc" has 'npm i -D burhan-kit'
-check "configuration: burhan does not run npm" "$cfgdoc" has 'burhan does not run npm'
+check "configuration: init and setup install the kit once, before any file" "$cfgdoc" has 'install the kit once, before they write any file'
 check "configuration: setup --set lists full=" "$cfgdoc" has '[evidence=<re>] [full=<re>]'
 check "configuration: setup --set full= saves the whole-suite pattern" "$cfgdoc" has "setup --set full='^<command>\$'"
 

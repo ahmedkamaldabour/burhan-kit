@@ -9,7 +9,7 @@ import { realTarget } from './fs-safe.js';
 import { folderNames } from './item-files.js';
 import { sharedNumbers } from '../hooks/core/item-id.mjs';
 import { docsLocation } from './status.js';
-import { kitMissing, realKitProbe, type KitProbe } from '../hooks/core/kit-command.mjs';
+import { kitFound, kitMissing, realKitProbe, type KitProbe } from '../hooks/core/kit-command.mjs';
 import { agentInstalled, hookKey, type HookEntry, type Settings } from './hooks-merge.js';
 import { kitDir, nodeHooksDir, readVersion } from './kit.js';
 import { ignoredCommittedSetupFiles } from './setup/engine.js';
@@ -139,8 +139,10 @@ export function runChecks(targetIn: string, probe: Probe = realProbe): Check[] {
 
   // The kit command must run without the network (the trial: `npx` was blocked in a sandbox): a warning with the command, never a failure.
   const kitCmd = kitMissing(target, probe.kitProbe?.() ?? realKitProbe(), version);
-  if (kitCmd === null) add('ok', 'kit command found without the network (node_modules/.bin in the project or the PATH)');
-  else add('warn', `kit command not found without the network: no node_modules/.bin/burhan in the project and no burhan on the PATH, so \`npx burhan-kit\` downloads the package and a sandbox may block it — run once, yourself, in the project: ${kitCmd} (burhan does not run npm)`);
+  const kitProbe = probe.kitProbe?.() ?? realKitProbe();
+  const privateOnly = kitCmd === null && !kitFound(target, { ...kitProbe, isRunnable: (f) => kitProbe.isRunnable(f) && !/\.burhan[\\/]kit[\\/]/.test(f) });
+  if (kitCmd === null) add('ok', privateOnly ? 'kit command found without the network (the private copy in .burhan/kit)' : 'kit command found without the network (node_modules/.bin in the project or the PATH)');
+  else add('warn', `kit command not found without the network: no node_modules/.bin/burhan in the project and no burhan on the PATH, so \`npx burhan-kit\` downloads the package and a sandbox may block it — run once in the project: ${kitCmd} (burhan init --apply and burhan setup run it for you)`);
 
   // ---- config: the same parser the CLI uses, mirroring what the hooks read (team, then local)
   const cfg: ParsedConfig = { values: {}, problems: [] };
@@ -274,7 +276,15 @@ export function runChecks(targetIn: string, probe: Probe = realProbe): Check[] {
   } catch { add('skip', 'project memory: could not be read'); }
 
   const ignoredCommitted = ignoredCommittedSetupFiles(target);
-  if (ignoredCommitted.length) add('warn', `git ignores setup files. Add these exact lines to .gitignore; burhan did not edit it:\n${ignoredCommitted.join('\n')}`);
+  if (ignoredCommitted.length) {
+    const rootText = readText(join(target, '.gitignore'));
+    const lines = ignoredCommitted.join('\n');
+    add('warn', rootText === null
+      ? `git ignores setup files, and this project has no root .gitignore for burhan to add to (burhan never creates one). Add these exact lines to the file that ignores them:\n${lines}`
+      : /^# burhan:start/m.test(rootText)
+        ? `git ignores setup files although .gitignore holds burhan's block: a rule of yours after it ignores them again, or the block is older than this kit. Move the block to the end of the file (burhan upgrade --apply adds missing lines inside the block but never moves it), or change that rule; these are the lines the block needs:\n${lines}`
+        : `git ignores setup files. burhan init --apply, burhan setup and burhan upgrade --apply add these exact lines to your .gitignore between # burhan:start and # burhan:end:\n${lines}`);
+  }
 
   // ---- work items: a shared number is a warning (the full id stays unique); nothing is said when no number is shared
   try { for (const s of sharedNumbers(folderNames(docsLocation(target).abs))) add('warn', `work items: the number ${s.number} is used by more than one item (${s.ids.join(', ')}) — a number alone is refused for them: use the full id`); } catch { /* no docs location to read */ }

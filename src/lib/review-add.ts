@@ -4,7 +4,7 @@ import type { Io } from '../main.js';
 import { performedOk } from '../hooks/core/item-contract.mjs';
 import { BurhanError } from './errors.js';
 import { putFile, realTarget } from './fs-safe.js';
-import { itemFolder, readOr, units } from './item-files.js';
+import { itemFolder, readOr, units, readForWrite } from './item-files.js';
 import { assertInside, normalizeLines, oneLine, today } from './item-io.js';
 import { docsLocation } from './status.js';
 
@@ -55,7 +55,7 @@ export function reviewAdd(target: string, slug: string | undefined, o: { kind?: 
     append = `\n## Run ${today()}\n${meta}${body}`;
   }
   assertInside(project, file);
-  const had = readOr(file);
+  const had = readForWrite(file);
   if (had === null && existsSync(file)) throw new BurhanError(`${file} is not a plain file`);
   mkdirSync(dirname(file), { recursive: true });
   putFile(file, (had ?? create) + (had === null && o.kind === 'qc' ? '\n' : '') + append);

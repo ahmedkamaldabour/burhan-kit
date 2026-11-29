@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { runChecks, type Probe } from '../src/lib/doctor.js';
 import { applySetup, ignoredCommittedSetupFiles, planSetup, renderSummary, type SetupAnswers } from '../src/lib/setup/engine.js';
+import { BLOCK_END, BLOCK_START } from '../src/lib/root-gitignore.js';
 import { PHASES, skillName } from '../src/hooks/core/skill-table.mjs';
 import { tmpDir } from './helpers.js';
 
@@ -24,7 +25,7 @@ test('one scoped ignore writer keeps kit, config and memory trackable and privat
   const selected: SetupAnswers = { ...answers, docs: { kind: 'private' } };
   applySetup(planSetup(target, selected, home));
   const ignore = join(target, '.burhan/.gitignore');
-  assert.equal(readFileSync(ignore, 'utf8'), '/local/\n/work/\n/discovery/\n');
+  assert.equal(readFileSync(ignore, 'utf8'), '/local/\n/work/\n/discovery/\n/kit/\n');
   for (const rel of ['local/state.md', 'work/item/story.md', 'discovery/finding.md', 'context/stack.md']) {
     mkdirSync(join(target, '.burhan', rel, '..'), { recursive: true });
     writeFileSync(join(target, '.burhan', rel), 'private or memory\n');
@@ -39,9 +40,9 @@ test('one scoped ignore writer keeps kit, config and memory trackable and privat
   const user = '# keep my rules\r\n/cache/\r\n/local/\r\n';
   writeFileSync(ignore, user);
   applySetup(planSetup(target, selected, home));
-  assert.equal(readFileSync(ignore, 'utf8'), user + '/work/\n/discovery/\n');
+  assert.equal(readFileSync(ignore, 'utf8'), user + '/work/\n/discovery/\n/kit/\n');
   applySetup(planSetup(target, selected, home));
-  assert.equal(readFileSync(ignore, 'utf8'), user + '/work/\n/discovery/\n');
+  assert.equal(readFileSync(ignore, 'utf8'), user + '/work/\n/discovery/\n/kit/\n');
   assert.equal(readFileSync(join(target, '.gitignore'), 'utf8'), '# mine\n');
 });
 
@@ -56,21 +57,23 @@ function ignoredLines(text: string): string[] {
   return text.split('\n').filter((line) => /^\s*(?:!\/|\/\.)/.test(line)).map((line) => line.trim());
 }
 
-test('AC-18: ignored committed setup files warn in both summaries and doctor without editing .gitignore', () => {
+test('AC-18 (023: burhan writes the lines itself): ignored committed setup files are listed by both summaries and doctor, and applying writes them as burhan\'s block into .gitignore', () => {
   const hidden = '/.claude/*\n.codex\n';
   const target = repo(hidden);
-  applySetup(planSetup(target, answers, home));
-  assert.equal(readFileSync(join(target, '.gitignore'), 'utf8'), hidden, '.gitignore stays byte-identical after apply');
-
-  for (const lang of ['en', 'ar'] as const) {
-    const lines = ignoredLines(renderSummary(planSetup(target, answers, home), lang));
-    for (const line of ignoredCommittedFiles) assert.ok(lines.includes(line), `${lang} summary lists ${line}`);
+  const summaries = (['en', 'ar'] as const).map((lang) => ignoredLines(renderSummary(planSetup(target, answers, home), lang)));
+  for (const lines of summaries) {
+    for (const line of ignoredCommittedFiles) assert.ok(lines.includes(line), `summary lists ${line}`);
     assert.deepEqual(lines.filter((line) => line.startsWith('!/.codex') || line.startsWith('/.codex')),
-      ['!/.codex/', '/.codex/*', '!/.codex/hooks.json'], `${lang} unignores the ignored parent before its file`);
+      ['!/.codex/', '/.codex/*', '!/.codex/hooks.json'], 'unignores the ignored parent before its file');
   }
-
+  applySetup(planSetup(target, answers, home));
+  const written = readFileSync(join(target, '.gitignore'), 'utf8');
+  assert.equal(written, `${hidden}${BLOCK_START}\n${summaries[0]!.join('\n')}\n${BLOCK_END}\n`, 'the person\'s lines first, then the block with exactly the lines the summary listed');
+  assert.deepEqual(ignoredCommittedSetupFiles(target), [], 'git ignores none of burhan\'s files now');
+  assert.deepEqual(runChecks(target, probe).filter((check) => check.status === 'warn').flatMap((check) => ignoredLines(check.text)), [], 'doctor has nothing to say');
+  writeFileSync(join(target, '.gitignore'), hidden);
   const doctorWarnings = runChecks(target, probe).filter((check) => check.status === 'warn').flatMap((check) => ignoredLines(check.text));
-  assert.deepEqual(doctorWarnings, ignoredLines(renderSummary(planSetup(target, answers, home), 'en')), 'doctor lists the same exact negated ignore lines');
+  assert.deepEqual(doctorWarnings, summaries[0], 'without the block doctor lists the same exact negated ignore lines');
 
   const clean = '# project ignores\n';
   const cleanTarget = repo(clean);
@@ -100,6 +103,7 @@ test('AC-18: printed lines unignore planned kit files in a fresh repo', () => {
 test('review 13: the managed skill copies are listed when git ignores .claude/skills', () => {
   const target = repo('/.claude/*\n');
   applySetup(planSetup(target, answers, home));
+  writeFileSync(join(target, '.gitignore'), '/.claude/*\n'); // without burhan's block, as before 023
   const lines = ignoredLines(renderSummary(planSetup(target, answers, home), 'en'));
   for (const p of PHASES) assert.ok(lines.includes(`!/.claude/skills/${skillName(p)}/SKILL.md`), skillName(p));
   const doctor = runChecks(target, probe).filter((check) => check.status === 'warn').flatMap((check) => ignoredLines(check.text));

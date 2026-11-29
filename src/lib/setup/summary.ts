@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import type { Agent } from '../bootstrap.js';
 import { setupOutside, type PlannedFile } from '../install.js';
 import { parseConfig } from '../config.js';
@@ -15,6 +17,7 @@ function describe(f: PlannedFile, m: Messages): string {
     case 'hooks': return m.what.hooks(created, AGENT_OF[f.rel] ?? 'agent');
     case 'bootstrap': return m.what.bootstrap(created);
     case 'gitignore': return m.what.gitignore;
+    case 'rootignore': return m.what.rootGitignore;
     case 'state': return m.what.state;
     default: return m.what.managed(created);
   }
@@ -40,6 +43,8 @@ export function renderSummary(p: SetupPlan, lang: 'en' | 'ar', allowOutside = fa
   const m = messages(lang);
   const files = collapse(p.files);
   const out: string[] = [m.title(p.install.target), ''];
+  const step = p.install.kit;
+  if (step !== null && step.run !== null && step.kind !== 'say') out.push(m.kitStep(step.kind, step.command), '');
   for (const [action, head] of [['create', m.created], ['modify', m.changed], ['remove', m.removed]] as const) {
     const list = files.filter((f) => f.action === action);
     if (action === 'remove' && list.length === 0) continue;
@@ -62,8 +67,11 @@ export function renderSummary(p: SetupPlan, lang: 'en' | 'ar', allowOutside = fa
     `  ${m.check(cfg.WF_STACK_SETUP === 'pending', cfg.WF_CHECK_CMD || 'none')}`);
   out.push(`  ${skillsLine(lang)}`);
   if (p.existingHooks.length) out.push('', ...m.existingHooks(p.existingHooks));
-  const ignored = ignoredCommittedSetupFiles(p.install.target, p.files);
-  if (ignored.length) out.push('', ...m.ignoredCommittedFiles(ignored));
+  if (p.install.rootIgnore !== null) out.push('', ...m.rootGitignoreBlock(p.install.rootIgnore));
+  else {
+    const ignored = ignoredCommittedSetupFiles(p.install.target, p.files);
+    if (ignored.length) out.push('', ...m.ignoredCommittedFiles(ignored, existsSync(join(p.install.target, '.gitignore'))));
+  }
   const outside = setupOutside(p.install);
   if (outside.length) out.push('', ...m.outsideWrites(outside, allowOutside));
   out.push('', m.changeUndo, outside.length ? m.nothingCommittedOutside(allowOutside) : m.nothingCommitted);

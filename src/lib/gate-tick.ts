@@ -3,7 +3,7 @@ import type { Io } from '../main.js';
 import { checkText, storyIsApproved } from '../hooks/core/item-contract.mjs';
 import { BurhanError } from './errors.js';
 import { putFile, realTarget } from './fs-safe.js';
-import { fenced, itemFolder, openDeviations, overallStatus, qcVerdict, planPath, planRoute, readOr, routeNeeds, units } from './item-files.js';
+import { fenced, itemFolder, openDeviations, overallStatus, qcVerdict, planPath, planRoute, readOr, routeNeeds, units, readForWrite } from './item-files.js';
 import { assertInside, oneLine } from './item-io.js';
 import { latestQcFile } from './items.js';
 import { docsLocation } from './status.js';
@@ -85,7 +85,7 @@ export function gateTick(target: string, slug: string | undefined, gate: string 
   const project = realTarget(target);
   const { slug: s, dir } = itemFolder(docsLocation(target, o.docs).abs, slug, 'gate tick');
   const path = planPath(dir, s);
-  const plan = readOr(path);
+  const plan = readForWrite(path);
   if (plan === null) throw new BurhanError(`item "${s}" has no implementation plan`);
   if (gate === undefined || gate === '') throw new BurhanError('gate tick needs a gate: its number or a fragment of its text');
 

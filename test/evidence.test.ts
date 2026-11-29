@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { ereToJs, evidenceRoot, isPiped, projectKey, readLedger, summarizeLedger } from '../src/lib/evidence.js';
+import { evidenceRoot, isPiped, projectKey, readLedger, summarizeLedger } from '../src/lib/evidence.js';
 import { nodeHooksDir } from '../src/lib/kit.js';
+import { patternOf } from '../src/lib/pattern.js';
 import { evidenceRoot as hookEvidenceRoot, projectKey as hookProjectKey } from '../src/hooks/core/store.mjs';
 import { runCli } from '../src/main.js';
 import { capture, tmpDir } from './helpers.js';
@@ -129,8 +130,8 @@ test('CLI edge cases: --last 0, a subdirectory, an empty env var, the config val
   assert.equal(evidenceRoot({ WF_EVIDENCE_DIR: 'relative', XDG_STATE_HOME: '/x' }), join('/x', 'burhan', 'evidence'), 'a relative value is ignored, like the hook');
   assert.equal(evidenceRoot({ WF_EVIDENCE_DIR: '/env', XDG_STATE_HOME: '/x' }, ''), join('/x', 'burhan', 'evidence'),
     'a config line WF_EVIDENCE_DIR="" overrides the environment with "unset", as when bash sources it');
-  assert.ok(new RegExp(ereToJs('\\<node\\>')).test('run node now') && !new RegExp(ereToJs('\\<node\\>')).test('nodejs'), 'GNU word boundaries');
-  assert.ok(new RegExp(ereToJs('^a{,2}$')).test('aa'), '{,n} means {0,n} in ERE');
+  assert.ok(patternOf('\\<node\\>')!.test('run node now') && !patternOf('\\<node\\>')!.test('nodejs'), 'GNU word boundaries');
+  assert.ok(patternOf('^a{,2}$')!.test('aa'), '{,n} means {0,n} in ERE');
   writeFileSync(join(p, '.burhan/workflow.config'), `WF_EVIDENCE_DIR='${ev}'\nWF_EVIDENCE_REGEX='^verify-it'\n`);
   const c = capture();
   assert.equal(await runCli(['evidence', p], c.io), 0);

@@ -42,20 +42,17 @@ agent  **Route:** feature / bounded. It's one pure function with no scope escala
 
 ## ابدأ بسرعة
 
-**المتطلبات:** Node 22+؛ و Claude Code 2.1.139 أو أحدث و/أو Codex بعد ما توافق على الـ hooks بتاعته؛ والـ kit مسطّب في المشروع (`npm i -D burhan-kit`) أو على الـ PATH (`npm i -g burhan-kit`). في الوثائق دي `burhan` معناها الـ kit command بتاع المشروع، اللي مكتوب في `.burhan/bindings.md`: `npx burhan-kit` بيشغّل النسخة المسطّبة في المشروع، و`burhan` لوحدها بتشتغل بس لو موجودة على الـ PATH. burhan عمره ما بيشغّل npm: ولو الـ setup ما لقاش الـ kit command بيطبع لك أمر التسطيب وإنت اللي تشغّله.
+**المتطلبات:** Node 22+؛ و Claude Code 2.1.139 أو أحدث و/أو Codex بعد ما توافق على الـ hooks بتاعته؛ والـ kit في المشروع، وده `init` و`setup` بيسطّبوه لك: `npm i -D burhan-kit` لو المشروع فيه `package.json`، ونسخة خاصة في `.burhan/kit/` لو مفيهوش (و`burhan` موجودة على الـ PATH بتتحسب برضه). في الوثائق دي `burhan` معناها الـ kit command بتاع المشروع، اللي مكتوب في `.burhan/bindings.md`: `npx burhan-kit` بيشغّل النسخة المسطّبة في المشروع، و`node .burhan/kit/node_modules/burhan-kit/dist/cli.js` بيشغّل النسخة الخاصة، و`burhan` لوحدها بتشتغل بس لو موجودة على الـ PATH. التسطيب بيشتغل مرة واحدة ومحتاج النت؛ ولو فشل burhan بيطبع الأمر وآخر الـ output بتاعه ومابيكتبش أي ملف.
 
-1. مفيش حاجة تسطّبها الأول: burhan جاي بـ process skills بتاعته (story وplan وbuild وdebug وreview وdone) والخطوة 2 بتسطّبها.
-
-2. في جذر المشروع، ومعاك Node 22 أو أحدث، شغّل:
+1. في جذر المشروع، ومعاك Node 22 أو أحدث، شغّل:
 
    ```bash
    npx burhan-kit
-   npx burhan-kit doctor
    ```
 
-   الـ setup بيسأل أسئلة، ويعرض summary، ومابيكتبش غير بعد موافقتك. الـ hooks الموجودة بتفضل. في Codex، [ثق في project hooks](https://github.com/ahmedkamaldabour/burhan-kit/blob/main/docs/configuration.md#codex-trust-the-hooks) من `/hooks`؛ غير كده مش هتشتغل. setup السليم يقول `all 6 hooks wired`.
+   الـ setup بيسأل أسئلة، ويعرض summary، ومابيكتبش غير بعد موافقتك. وبيسطّب الـ kit في المشروع الأول، فمفيش حاجة تانية تسطّبها: burhan جاي بـ process skills بتاعته كمان (story وplan وbuild وdebug وreview وdone). الـ hooks الموجودة بتفضل. في Codex، [ثق في project hooks](https://github.com/ahmedkamaldabour/burhan-kit/blob/main/docs/configuration.md#codex-trust-the-hooks) من `/hooks`؛ غير كده مش هتشتغل. `npx burhan-kit doctor` بيفحص النتيجة: setup السليم يقول `all 6 hooks wired`.
 
-3. افتح **session جديدة** للـ agent جوه المشروع. اكتب `start` (أي رسالة أولى تنفع)؛ أو `/burhan:onboard` في Claude Code؛ أو `Follow .burhan/commands/onboard.md` في Codex. الـ agent يقترح checks وفهم للمشروع عشان توافق عليهم.
+2. افتح **session جديدة** للـ agent جوه المشروع. اكتب `start` (أي رسالة أولى تنفع)؛ أو `/burhan:onboard` في Claude Code؛ أو `Follow .burhan/commands/onboard.md` في Codex. الـ agent يقترح checks وفهم للمشروع عشان توافق عليهم.
 
 ابدأ مهمة بـ `/burhan:e2e <slug>` في Claude Code. في Codex اتبع command file جوه `.burhan/commands/`. القسم اللي بعده بيمشّيك في أول مهمة؛ والأقسام اللي بعده بتشرح كل جزء، وقسم مرجع في الآخر للبحث.
 
@@ -81,18 +78,19 @@ agent  **Route:** feature / bounded. It's one pure function with no scope escala
 ```text
 .burhan/
   WORKFLOW.md SETUP.md VERSION phases/ templates/ commands/ skills/ hooks/  kit-owned; upgrade refreshes
+  kit/                                                            نسخة خاصة من الـ kit، لو مفيش package.json بس؛ git-ignored
   bindings.md workflow.config                                     بتوعك؛ يتعمل لهم commit وreview
   PROJECT.md context/                                             project memory مشتركة، بعد onboarding
   local/PROGRESS.md                                               لكل developer؛ git-ignored
   work/NNN-slug/                                                  task files؛ خاصة مع init، وفي git لو اخترت كده في setup
   discovery/                                                      findings جانبية؛ خاصة مع init، وفي git لو اخترت كده في setup
-  .gitignore                                                      بيتجاهل local/, work/, discovery/
+  .gitignore                                                      بيتجاهل local/, work/, discovery/, kit/
 .claude/ or .codex/                                               hook settings وagent bindings
 .claude/skills/burhan-*/                                          Claude Code بس: نسخ managed من الـ skills
 CLAUDE.md or AGENTS.md                                            marked burhan block؛ النص برا يفضل بتاعك
 ```
 
-ماتعدّلش ملفات الـ kit. `upgrade` بيجدّدها. خليك عامل version control لـ `bindings.md` و`workflow.config` وmemory وtask files المشتركة.
+ماتعدّلش ملفات الـ kit. `upgrade` بيجدّدها. خليك عامل version control لـ `bindings.md` و`workflow.config` وmemory وtask files المشتركة. `.burhan/kit/` بيتجاهله git: زميل بيعمل clone للمشروع بيشغّل `npx burhan-kit init --agents claude --apply` مرة واحدة عشان ياخد نسخته. ولو الـ `.gitignore` اللي في جذر مشروعك بيخلّي git يتجاهل ملفات burhan بيسطّبها (الـ skills والـ agents تحت `.claude/` مثلًا)، `init` و`setup` و`upgrade --apply` بيضيفوا السطور اللي بتحتفظ بيها في بلوك واحد معلَّم في آخر الملف، و`uninstall --apply` بيشيله؛ وباقي ملفك عمره ما بيتغيّر، وburhan عمره ما بيعمل ملف جديد.
 
 فولدر الـ task اسمه `NNN-slug`، مثلًا `work/012-slugify/`: `item new` بياخد الرقم اللي بعده (أعلى رقم زائد واحد)، وكل command بيقبل الرقم أو الـ slug لوحده أو الاسم الكامل. الفولدر اللي اتعمل قبل الترقيم بيفضل باسمه. `skills/` فيه الـ process skills الستة اللي جاية مع الـ kit (شوف مرجع)؛ وskill بتاعتك بنفس الاسم في `.claude/skills/` عمرها ما بتتكتب فوقها.
 
@@ -295,9 +293,9 @@ Claude Code يقدر يولّد roles planner وbuilder وexplorer وreviewer ع
 
 ### الأمان والرجوع
 
-‏`init` و`upgrade` و`uninstall` dry runs لحد `--apply`. setup بتتحقق قبل أول write. upgrade بتجدّد kit files وبتدمج exact hook entries من غير ما تكتب فوق `workflow.config` أو `bindings.md`. write من خلال link خارج المشروع بيتمنع إلا لو إنت سمحت.
+‏`init` و`upgrade` و`uninstall` dry runs لحد `--apply`. setup بتتحقق قبل أول write. و`init` و`setup` بيسطّبوا الـ kit الأول (مرة واحدة، بالنت) وبيقفوا هناك لو فشل؛ و`upgrade` بتحدّث بس نسخة خاصة أقدم من الـ CLI ده. upgrade بتجدّد kit files وبتدمج exact hook entries من غير ما تكتب فوق `workflow.config` أو `bindings.md`. write من خلال link خارج المشروع بيتمنع إلا لو إنت سمحت.
 
-‏uninstall بيمسح kit folders كاملة تحت `.burhan/`: `WORKFLOW.md` و`SETUP.md` و`VERSION` و`phases` و`templates` و`commands` و`skills` و`hooks`. وتحت `.claude/` بيمسح بس الملفات اللي عليها علامة burhan: نسخ الـ skills والـ commands والـ agents اللي burhan كتبها؛ وملف بتاعك عمره ما بيتمسح. بيسيب `workflow.config` و`bindings.md` و`.burhan/local/` وtask files إلا مع `--all`. الـ `--all` بتمسح `work/` و`discovery/` الخاصين؛ وtask folder مشترك وجّهت `WF_DOCS_DIR` ليه عمره ما بيتمسح.
+‏uninstall بيمسح kit folders كاملة تحت `.burhan/`: `WORKFLOW.md` و`SETUP.md` و`VERSION` و`phases` و`templates` و`commands` و`skills` و`hooks` و`kit` (النسخة الخاصة). وتحت `.claude/` بيمسح بس الملفات اللي عليها علامة burhan: نسخ الـ skills والـ commands والـ agents اللي burhan كتبها؛ وملف بتاعك عمره ما بيتمسح. بيسيب `workflow.config` و`bindings.md` و`.burhan/local/` وtask files إلا مع `--all`. الـ `--all` بتمسح `work/` و`discovery/` الخاصين؛ وtask folder مشترك وجّهت `WF_DOCS_DIR` ليه عمره ما بيتمسح.
 
 ### الحدود
 

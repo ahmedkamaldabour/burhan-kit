@@ -7,7 +7,8 @@
 ```
 .burhan/  WORKFLOW.md SETUP.md VERSION phases/ templates/ commands/ hooks/   kit-owned, refreshed on upgrade
             bindings.md workflow.config                        team-owned: created once, committed
-            .gitignore  ("/local/", "/work/", "/discovery/")
+            .gitignore  ("/local/", "/work/", "/discovery/", "/kit/")
+            kit/        node_modules/ package.json              private copy of the kit, only when the project has no package.json; git-ignored
             local/      PROGRESS.md workflow.config            per developer, git-ignored
             work/ discovery/                                  private work and discoveries, when created
             PROJECT.md context/                               project memory, only when the memory workflow creates it
@@ -21,11 +22,15 @@ docs/burhan/work/ docs/burhan/discovery/                        optional shared 
 
 - `.burhan/bindings.md` (WORKFLOW §1) and `.burhan/workflow.config` are created **only if
   absent**, never overwritten by init/upgrade. A new `bindings.md` has its **Kit command** row set to
-  `npx burhan-kit` (the agent runs the kit with it); `setup` fills that row, and the two work-file rows, in an
+  `npx burhan-kit`, or to `node .burhan/kit/node_modules/burhan-kit/dist/cli.js` when the kit is the private copy (the agent runs the kit with it); `setup` fills that row, and the two work-file rows, in an
   existing file only while they are still the template's placeholders — a value you wrote is never replaced. Only the listed kit-owned files are refreshed on
   upgrade — to customise a template, copy it elsewhere. Memory, work and unknown files are not kit-owned.
-- The installer appends missing `/local/`, `/work/` and `/discovery/` rules to `.burhan/.gitignore`
-  without changing existing text or the root `.gitignore`. Kit, team config and memory remain trackable.
+- The installer appends missing `/local/`, `/work/`, `/discovery/` and `/kit/` rules to `.burhan/.gitignore`
+  without changing existing text. Kit, team config and memory remain trackable.
+- When the project's root `.gitignore` makes git ignore files burhan installs (the owner's case: `.claude/*` with only `commands/`, `hooks/` and `settings.json` re-included, so the skills and agents were never committed),
+  `init --apply`, `setup` and `upgrade --apply` add the exact lines that keep them to one block between `# burhan:start` and `# burhan:end` at the end of that file; the dry run shows the block, the rest of your file is
+  never changed or reordered (a CRLF file keeps its line ends), a second run adds nothing, and `uninstall --apply` removes the block. burhan never creates a root `.gitignore`, and writes nothing outside a git work tree or when
+  nothing is ignored. A rule of yours after the block that ignores the files again is yours to change: `doctor` reports it.
   Private defaults are `.burhan/work/` and `.burhan/discovery/`; shared paths are
   `docs/burhan/work/` and `docs/burhan/discovery/`. Custom paths need no burhan namespace.
 - Agent hook config is merged: your existing settings and hooks stay active; only exact command
@@ -59,7 +64,7 @@ docs/burhan/work/ docs/burhan/discovery/                        optional shared 
 
 Every command except `init` works on the project that holds the folder it runs in (or the `[dir]` it is given): it walks up, as git does, to the nearest folder with `.burhan/WORKFLOW.md`, and prints `project: <path>` on stderr when that is not the folder itself. A `.burhan/` folder without `WORKFLOW.md` is not a project. With no install there or above, the command uses the folder as given. A `[dir]` that does not exist, or a file, is not walked up from: the command refuses it as before. `setup` walks up too, so a nested install inside an installed project is made with `init <dir>`, never with `setup`. `--docs` is read from the project folder, and `verify` runs its command there.
 
-In this table and in the rest of the docs, `burhan` means the project's kit command: the one named in `.burhan/bindings.md`. `npx burhan-kit` runs the copy installed in the project (`npm i -D burhan-kit`), and a plain `burhan` works only where it is on the PATH (`npm i -g burhan-kit`). With neither, `npx` downloads the package, which needs the network and may be blocked in a sandbox; `setup` and `doctor` print the install command, and burhan does not run npm. The requirements (Node, Claude Code, Codex) are in the README's Quick start.
+In this table and in the rest of the docs, `burhan` means the project's kit command: the one named in `.burhan/bindings.md`. `npx burhan-kit` runs the copy installed in the project (`npm i -D burhan-kit`), `node .burhan/kit/node_modules/burhan-kit/dist/cli.js` runs the private copy in `.burhan/kit/` (a project with no `package.json`), and a plain `burhan` works only where it is on the PATH. With none of them, `npx` downloads the package, which needs the network and may be blocked in a sandbox. `init --apply` and `setup` install the kit once, before they write any file (`npm i -D burhan-kit@<version>`, or the package manager the lockfile names; `npm i --prefix .burhan/kit burhan-kit@<version>` when there is no `package.json`), and stop with the command, its exit code and the end of its output when that fails; `upgrade` never changes `package.json` and only updates a private copy that is older than this CLI (a newer one is left as it is); `doctor` prints the command when no kit command is found. A burhan found in an `_npx` folder of the PATH is npx's own temporary copy, so it does not count as an install. The requirements (Node, Claude Code, Codex) are in the README's Quick start.
 
 Every command answers `--help` (and `-h`) with its own lines of the usage, and a command with subcommands answers `<command> <sub> --help` with the lines of that one: it prints, and writes nothing. What follows a `--` on a `verify` line is the proof command's own.
 

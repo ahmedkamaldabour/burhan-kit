@@ -4,6 +4,7 @@ import type { Io } from '../main.js';
 import { readProjectConfig } from './config.js';
 import { BurhanError } from './errors.js';
 import { putFile, realTarget } from './fs-safe.js';
+import { assertInside } from './item-io.js';
 import { GENERATED_MARK, listItems, renderIndex } from './items.js';
 
 /** Where the work items live: --docs, else WF_DOCS_DIR (team + local config), else .burhan/work.
@@ -27,8 +28,11 @@ export function status(o: { target: string; write: boolean; force: boolean; docs
   const text = renderIndex(listItems(docs, target));
   if (!o.write) { io.stdout(text); return 0; }
   const dest = join(docs, 'README.md');
+  // The docs folder is inside the project, but README.md (or its backup) may be a link that leaves it: refuse before anything is read through it or written.
+  assertInside(target, dest);
   if (existsSync(dest) && !readFileSync(dest, 'utf8').includes(GENERATED_MARK)) {
     if (!o.force) throw new BurhanError(`${docsRel}/README.md is hand-written — move it, or re-run with --force (a backup is kept)`);
+    assertInside(target, dest + '.burhan-backup');
     copyFileSync(dest, dest + '.burhan-backup');
     io.stdout(`  saved the hand-written index to ${docsRel}/README.md.burhan-backup\n`);
   }

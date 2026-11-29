@@ -1,7 +1,7 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join, sep } from 'node:path';
-import { applyPlan, assertNoOutside, KIT_COMMAND, planInstall, setupOutside, type InstallPlan, type PlannedFile } from '../install.js';
+import { applyPlan, assertNoOutside, planInstall, setupOutside, type InstallPlan, type PlannedFile } from '../install.js';
 import { BurhanError } from '../errors.js';
 import { parseConfig, TEAM_CONFIG } from '../config.js';
 import { cfgPath } from '../../hooks/core/config.mjs';
@@ -11,10 +11,12 @@ import { kitDir, nodeHooksDir } from '../kit.js';
 import { readExistingHooks, type ExistingHook } from '../hooks-merge.js';
 import { currentAnswers as installedAnswers, PRIVATE_DISCOVERY, PRIVATE_DOCS, SHARED_DISCOVERY, SHARED_DOCS, type DocsChoice, type SetupAnswers } from './answers.js';
 import { assertWritable, setConfigKeys } from './config-write.js';
+import type { KitOption } from '../kit-install.js';
 
 export { recommended } from './answers.js';
 export type { DiscoveryChoice, DocsChoice, SetupAnswers } from './answers.js';
 export { renderSummary } from './summary.js';
+export { committedSetupFiles, ignoredCommittedSetupFiles } from '../committed-files.js';
 
 export interface SetupPlan {
   answers: SetupAnswers;
@@ -35,56 +37,6 @@ export interface SetupFilesystem {
 }
 
 const realSetupFilesystem: SetupFilesystem = { put: putFile };
-
-function filesBelow(target: string, rel: string): string[] {
-  const path = join(target, rel);
-  let entries;
-  try { entries = readdirSync(path, { withFileTypes: true }); } catch { return []; }
-  return entries.flatMap((entry) => {
-    const child = `${rel.replace(/\/$/, '')}/${entry.name}`;
-    return entry.isDirectory() ? filesBelow(target, child) : entry.isFile() ? [child] : [];
-  });
-}
-
-/** Files setup expects in git, excluding per-user state and the intentional private-work ignore file. */
-function committedSetupFiles(target: string, planned?: readonly PlannedFile[]): string[] {
-  const privateFile = (rel: string): boolean => /^\.burhan\/(local|work|discovery)(\/|$)/.test(rel);
-  if (planned) return planned.flatMap((file) => {
-    if (file.action === 'remove' || file.kind === 'state' || privateFile(file.rel)) return [];
-    if (!file.rel.endsWith('/')) return [file.rel];
-    const kitRel = file.rel.replace(/^\.burhan\//, '').replace(/\/$/, '');
-    if (kitRel === 'hooks/node') return filesBelow(nodeHooksDir(), '').map((rel) => `.burhan/hooks/node${rel}`);
-    return file.rel.startsWith('.burhan/')
-      ? filesBelow(kitDir(), kitRel).map((rel) => `.burhan/${rel}`)
-      : filesBelow(target, file.rel);
-  });
-  const files = filesBelow(target, '.burhan');
-  for (const rel of ['.claude/settings.json', '.claude/commands/burhan/e2e.md', '.claude/commands/burhan/qc.md', '.claude/commands/burhan/onboard.md', '.claude/agents/burhan-reviewer.md', '.claude/skills/burhan-verify/SKILL.md', ...PHASES.map((p) => `.claude/skills/${skillName(p)}/SKILL.md`), '.codex/hooks.json', 'CLAUDE.md', 'AGENTS.md']) {
-    try { if (statSync(join(target, rel)).isFile()) files.push(rel); } catch { /* absent is fine */ }
-  }
-  return files.filter((rel) => !privateFile(rel));
-}
-
-/** AC-18: exact negate lines for setup-owned committed files that git currently ignores. */
-export function ignoredCommittedSetupFiles(target: string, planned?: readonly PlannedFile[]): string[] {
-  if (spawnSync('git', ['-C', target, 'rev-parse', '--is-inside-work-tree'], { encoding: 'utf8' }).status !== 0) return [];
-  const isIgnored = (rel: string): boolean => spawnSync('git', ['-C', target, 'check-ignore', '--quiet', '--no-index', '--', rel], { encoding: 'utf8' }).status === 0;
-  const ignored: string[] = [];
-  const add = (line: string): void => { if (!ignored.includes(line)) ignored.push(line); };
-  for (const rel of new Set(committedSetupFiles(target, planned))) {
-    if (!isIgnored(rel)) continue;
-    const parts = rel.split('/');
-    for (let i = 1; i < parts.length; i++) {
-      const ancestor = parts.slice(0, i).join('/');
-      if (isIgnored(ancestor)) {
-        add(`!/${ancestor}/`);
-        add(`/${ancestor}/*`);
-      }
-    }
-    add(`!/${rel}`);
-  }
-  return ignored;
-}
 
 export const BRANCH_RULE = 'feature branches + pull requests; commit only after the a/b/c checkpoint';
 
@@ -187,9 +139,9 @@ const ROW = (name: string, tail: string): RegExp => new RegExp(`^(\\| \\*\\*${na
 const placeholder = (v: string): boolean => /^\*\(.*\)\*$/.test(v.trim());
 
 /** Fill the rows only while they are still the template's placeholders; null = nothing to change. */
-function planBindings(existing: string | null, kitText: string, docsLabel: string, discoveryLabel: string): string | null {
+function planBindings(existing: string | null, kitText: string, docsLabel: string, discoveryLabel: string, kitRow: string): string | null {
   const text = existing ?? kitText;
-  const rows: [RegExp, string][] = [[ROW('Work-item docs location', '`WF_DOCS_DIR`'), docsLabel], [ROW('Discovery location', '`WF_DISCOVERY_DIR`'), discoveryLabel], [ROW('Branching rule', '—'), BRANCH_RULE], [ROW('Kit command', '—'), KIT_COMMAND]];
+  const rows: [RegExp, string][] = [[ROW('Work-item docs location', '`WF_DOCS_DIR`'), docsLabel], [ROW('Discovery location', '`WF_DISCOVERY_DIR`'), discoveryLabel], [ROW('Branching rule', '—'), BRANCH_RULE], [ROW('Kit command', '—'), kitRow]];
   let changed = existing === null;
   const lines = text.split('\n').map((l) => {
     for (const [re, value] of rows) {
@@ -202,7 +154,7 @@ function planBindings(existing: string | null, kitText: string, docsLabel: strin
 }
 
 /** Validates and plans; writes nothing. */
-export function planSetup(target: string, a: SetupAnswers, _home: string): SetupPlan {
+export function planSetup(target: string, a: SetupAnswers, _home: string, kitOption?: KitOption): SetupPlan {
   const kit = kitDir();
   const real = realTarget(target);
   const configPath = join(real, TEAM_CONFIG);
@@ -222,12 +174,12 @@ export function planSetup(target: string, a: SetupAnswers, _home: string): Setup
   if (checkEmpty && have.WF_STACK_SETUP !== 'done') values.WF_STACK_SETUP = 'pending';
   const config = setConfigKeys(base, values);
 
+  // setup writes the config and bindings itself (before the install): the install must not create them from the templates.
+  const install = planInstall({ mode: existsSync(join(real, '.burhan/WORKFLOW.md')) ? 'upgrade' : 'init', target, agents: a.agents, apply: true, bootstrap: true, keepProjectFiles: true, ...(kitOption === undefined ? {} : { kit: kitOption }) });
+
   const bf = join(real, '.burhan/bindings.md');
   const label = a.docs.kind === 'private' ? `\`${docs}/\` (private, git-ignored)` : a.docs.kind === 'shared' ? `\`${docs}/\` (shared in git)` : `\`${docs}/\` (your folder)`;
-  const bindings = planBindings(existsSync(bf) ? readFileSync(bf, 'utf8') : null, readFileSync(join(kit, 'templates/bindings.md'), 'utf8'), label, `\`${values.WF_DISCOVERY_DIR}/\``);
-
-  // setup writes the config and bindings itself (before the install): the install must not create them from the templates.
-  const install = planInstall({ mode: existsSync(join(real, '.burhan/WORKFLOW.md')) ? 'upgrade' : 'init', target, agents: a.agents, apply: true, bootstrap: true, keepProjectFiles: true });
+  const bindings = planBindings(existsSync(bf) ? readFileSync(bf, 'utf8') : null, readFileSync(join(kit, 'templates/bindings.md'), 'utf8'), label, `\`${values.WF_DISCOVERY_DIR}/\``, install.kitRow);
   const existingHooks = readExistingHooks(real, a.agents);
 
   const files = [...install.files];
@@ -245,6 +197,8 @@ export function applySetup(p: SetupPlan, fs: SetupFilesystem = realSetupFilesyst
   if (blocked.length) throw new BurhanError(`${blocked[0]} — nothing was changed`);
   // The config and bindings are written here, before the install: judge them with the install's own writes, before the first one.
   assertNoOutside(setupOutside(p.install), o.allowOutside);
+  // The kit is installed first: when that fails, nothing of burhan has been written.
+  if (p.install.kit?.run) p.install.kit.run();
   const configPath = join(target, TEAM_CONFIG);
   if (!existsSync(configPath) || readFileSync(configPath, 'utf8') !== p.config) fs.put(configPath, p.config);
   if (p.bindings !== null) putFile(join(target, '.burhan/bindings.md'), p.bindings);

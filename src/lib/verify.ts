@@ -1,7 +1,7 @@
-import { appendFileSync, lstatSync, readFileSync } from 'node:fs';
+import { closeSync, constants, lstatSync, openSync, readFileSync, realpathSync, writeSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import type { Io } from '../main.js';
-import { evidenceMatches } from '../hooks/core/evidence-cmd.mjs';
+import { evidenceMatches, type Tester } from '../hooks/core/evidence-cmd.mjs';
 import { readProjectConfig } from './config.js';
 import { BurhanError } from './errors.js';
 import { codeState, type CodeState } from './fingerprint.js';
@@ -66,7 +66,7 @@ export type VerifyJudgement =
 /** Which record decides: among the runs of a proof command (every run when `proof` is null), the latest one taken on the current code state. It proves when it
  *  passed and stops the finish when it failed. With no code state now, the latest run that had none either decides too: a pass is only stated, a failure stops
  *  the finish. `note` says why none counts; `pattern` names the key `proof` was read from, for the note. */
-export function judgeVerify(recs: VerifyRecord[], current: CodeState, proof: RegExp | null, pattern = 'WF_EVIDENCE_REGEX'): VerifyJudgement {
+export function judgeVerify(recs: VerifyRecord[], current: CodeState, proof: Tester | null, pattern = 'WF_EVIDENCE_REGEX'): VerifyJudgement {
   if (recs.length === 0) return { kind: 'none', note: '' };
   const proofs = recs.filter((r) => proof === null || evidenceMatches(proof, r.cmd));
   if (proofs.length === 0) return { kind: 'none', note: ` (no burhan verify record runs a proof command: ${recs.length} record(s), none matches ${pattern})` };
@@ -137,6 +137,26 @@ export function beforeBuild(dir: string, slug: string): string | null {
   return status === 'Draft' ? 'plan draft' : status === 'Approved' ? 'plan approved, nothing started' : null;
 }
 
+/** Refuses a record file that would really land outside the project (links followed) or that is not a plain file. `verify` checks it before the command runs and again just before it appends. */
+function checkRecordFile(project: string, file: string): void {
+  assertInside(project, file);
+  let kind: 'none' | 'file' | 'other' = 'none';
+  try { kind = lstatSync(file).isFile() ? 'file' : 'other'; } catch { /* not there yet */ }
+  if (kind === 'other') throw new BurhanError(`refusing to write ${file}: it is not a plain file`);
+}
+
+/** Appends through one fd opened with O_NOFOLLOW (0 where the platform has none): a link swapped in after the last check is refused by the open, and nothing is written.
+ *  A link already in the path (inside the project) is resolved first, as before; only the final name is opened without following. */
+export function appendNoFollow(project: string, file: string, text: string): void {
+  let real = file;
+  try { real = realpathSync(file); } catch { /* not there yet: the open creates it */ }
+  assertInside(project, real);
+  let fd: number;
+  try { fd = openSync(real, constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | (constants.O_NOFOLLOW ?? 0), 0o666); }
+  catch (e) { throw new BurhanError(`refusing to write ${file}: ${(e as NodeJS.ErrnoException).code === 'ELOOP' ? 'it became a link while the command ran' : (e as Error).message}; nothing was recorded`); }
+  try { writeSync(fd, text); } finally { closeSync(fd); }
+}
+
 /** `burhan verify <slug> -- <command> [args]`: runs the command in the project without a shell, shows its output and how it ended, and appends one record to the item's
  *  `<slug>-verify.jsonl`: the command, exit code, time and the code state before the run. Exit 0 on a pass, 1 on a failure or a command that could not start, 2 on a
  *  refusal (nothing is recorded then). It runs with the user's rights: it is not a sandbox. */
@@ -153,18 +173,17 @@ export function verify(target: string, slug: string | undefined, argv: string[],
   const env = o.env ?? process.env;
   const launch = launchFor(argv, { platform, env, cwd: project });
   const file = verifyFile(dir, s);
-  assertInside(project, file);
-  let kind: 'none' | 'file' | 'other' = 'none';
-  try { kind = lstatSync(file).isFile() ? 'file' : 'other'; } catch { /* not there yet */ }
-  if (kind === 'other') throw new BurhanError(`refusing to write ${file}: it is not a plain file`);
+  checkRecordFile(project, file);
   const cmd = argv.map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(' ');
   const before = currentCodeState(target, o.docs);
   io.stdout(`verify: ${s} — running ${cmd} (no shell)\n`);
   const run = runLaunch(launch, project, o.env);
+  // The command ran with the user's rights and may have replaced the record file with a link: look again just before the append.
+  try { checkRecordFile(project, file); } catch (e) { throw new BurhanError(`${(e as Error).message}; the command changed it while it ran, so nothing was recorded`); }
   const after = currentCodeState(target, o.docs);
   const why = [run.why, before.why].filter((w): w is string => w !== undefined).join('; ');
   const rec: VerifyRecord = { schema: 1, ts: new Date().toISOString(), cmd, argv, exit: run.exit, status: run.status, fingerprint: before.value, files: before.files, ...(why !== '' ? { why } : {}), platform, node: process.version };
-  appendFileSync(file, `${JSON.stringify(rec)}\n`);
+  appendNoFollow(project, file, `${JSON.stringify(rec)}\n`);
   const where = relative(target, file).split(sep).join('/');
   const ended = run.status === 'ok' ? 'passed' : run.status === 'failed' ? 'FAILED' : 'could not start';
   const state = before.value === null ? `no code state (${before.why ?? 'no file list'})` : `code state ${before.value.slice(0, 16)}… over ${before.files} files`;

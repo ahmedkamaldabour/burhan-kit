@@ -92,7 +92,12 @@ export interface Messages {
   onboardStep(agents: readonly Agent[]): string[];
   /** Printed before the Step 3 block when the kit command is not found without the network: the one command the person runs. */
   kitInstall(cmd: string): string[];
-  ignoredCommittedFiles(lines: readonly string[]): string[];
+  /** The first line of the summary when the install step will run: what burhan installs, and the exact command. */
+  kitStep(kind: 'package' | 'private' | 'update', cmd: string): string;
+  /** What burhan will add to the root .gitignore (the lines of its block) because git ignores files burhan installs. */
+  rootGitignoreBlock(lines: readonly string[]): string[];
+  /** Files git ignores that burhan could not fix: with no root .gitignore to add to, or with its block there and a later rule of the person ignoring them again. */
+  ignoredCommittedFiles(lines: readonly string[], hasRootGitignore: boolean): string[];
   outsideWrites(paths: readonly { rel: string; real: string }[], allowed: boolean): string[];
   existingHooks(hooks: readonly ExistingHook[]): string[];
   wizard: {
@@ -138,6 +143,7 @@ export interface Messages {
     bootstrap(created: boolean): string;
     managed(created: boolean): string;
     gitignore: string;
+    rootGitignore: string;
     state: string;
     removed: string;
   };
@@ -181,8 +187,11 @@ const en: Messages = {
     'Before step 3 — install burhan where the agent can run it with no network (once)',
     'burhan is not installed in this project and is not on the PATH, so the agent would run `npx burhan-kit`, which downloads the package: a sandbox or an auto-mode check may stop it.',
     `Run this once in the project: ${cmd}`,
-    'burhan does not run npm and does not change package.json: you run the command.',
+    'burhan runs this command itself in `init --apply` and in `setup` (it needs the network); here it did not run, so you run it.',
   ],
+  kitStep: (kind, cmd) => kind === 'package' ? `First, burhan installs the kit in this project (once, needs the network; it changes package.json and the lockfile): ${cmd}`
+    : kind === 'private' ? `First, burhan installs a private copy of the kit in .burhan/kit/ (once, needs the network; nothing outside this project): ${cmd}`
+      : `First, burhan updates the private copy of the kit in .burhan/kit/ to this version (needs the network): ${cmd}`,
   onboardStep: (agents) => [
     'Step 3 — start your first session (once, in a NEW agent session)',
     'Open a NEW agent session inside this project and type any message — for example: start.',
@@ -191,7 +200,10 @@ const en: Messages = {
     ...(agents.includes('claude') ? ['  Claude Code — type: /burhan:onboard'] : []),
     ...(agents.includes('codex') ? ['  Codex — say: Follow .burhan/commands/onboard.md'] : []),
   ],
-  ignoredCommittedFiles: (lines) => ['Warning: these files are ignored by this project’s .gitignore. Add these exact lines; burhan did not edit it:', ...lines],
+  rootGitignoreBlock: (lines) => ['burhan will add this block to your .gitignore, because git ignores some files burhan installs and a teammate who pulls would not get them. The rest of your file is not touched:', ...lines.map((l) => `  ${l}`)],
+  ignoredCommittedFiles: (lines, hasRootGitignore) => [hasRootGitignore
+    ? 'Warning: git still ignores these files burhan installs, although burhan’s block is in .gitignore: a rule of yours after the block ignores them again. Move the block to the end of the file, or change that rule; these are the lines the block needs:'
+    : 'Warning: git ignores these files burhan installs, and this project has no root .gitignore for burhan to add to (burhan never creates one). Add these exact lines to the file that ignores them:', ...lines],
   outsideWrites: (paths, allowed) => ['Warning: writing these would change files outside this project (they are links that lead out of it):', ...paths.map((path) => `  ${path.rel} → ${path.real} — outside this project`), allowed ? '  They will be written because of --allow-outside-links.' : '  setup will refuse to write them, and change nothing, unless you pass --allow-outside-links.'],
   existingHooks: (hooks) => [
     'Your existing hooks',
@@ -260,7 +272,8 @@ const en: Messages = {
     hooks: (c, a) => c ? `burhan's hooks for ${a}` : `burhan's hooks added for ${a}; your other settings kept`,
     bootstrap: (c) => c ? 'a short pointer to the working agreement' : 'a short block at the end, your text untouched',
     managed: (c) => c ? 'managed by burhan' : 'refreshed (managed by burhan)',
-    gitignore: 'scoped rules keep local state, private work and discoveries out of git; kit, config and memory stay trackable',
+    gitignore: 'scoped rules keep local state, private work, discoveries and the private copy of the kit out of git; kit, config and memory stay trackable',
+    rootGitignore: 'burhan’s block, so git keeps the files burhan installs; your own lines stay as they are',
     state: 'an empty state file for the agent to read first and keep up to date',
     removed: 'no longer needed with these settings',
   },
@@ -304,8 +317,11 @@ const ar: Messages = {
     'قبل الخطوة 3 — سطّب burhan في مكان الـ agent يقدر يشغّله منه من غير إنترنت (مرة واحدة)',
     'burhan مش مسطّب في المشروع ده ومش على الـ PATH، فالـ agent هيشغّل `npx burhan-kit` وده بينزّل الباكيدج: ممكن الـ sandbox أو فحص الـ auto mode يمنعه.',
     `شغّل الأمر ده مرة واحدة في المشروع: ${cmd}`,
-    'burhan مش بيشغّل npm ومش بيعدّل package.json: إنت اللي بتشغّل الأمر.',
+    'burhan بيشغّل الأمر ده بنفسه في `init --apply` وفي `setup` (محتاج النت)؛ هنا ماشتغلش، فشغّله إنت.',
   ],
+  kitStep: (kind, cmd) => kind === 'package' ? `الأول burhan بيسطّب الـ kit في المشروع ده (مرة واحدة، محتاج النت؛ بيعدّل package.json وملف الـ lock): ${cmd}`
+    : kind === 'private' ? `الأول burhan بيسطّب نسخة خاصة من الـ kit في .burhan/kit/ (مرة واحدة، محتاج النت؛ مفيش حاجة برّه المشروع ده): ${cmd}`
+      : `الأول burhan بيحدّث النسخة الخاصة من الـ kit في .burhan/kit/ للنسخة دي (محتاج النت): ${cmd}`,
   onboardStep: (agents) => [
     'الخطوة 3 — ابدأ أول جلسة (مرة واحدة، في جلسة agent جديدة)',
     'افتح جلسة agent جديدة جوّه المشروع ده واكتب أي رسالة — مثلًا: ابدأ.',
@@ -314,7 +330,10 @@ const ar: Messages = {
     ...(agents.includes('claude') ? ['  Claude Code — اكتب: /burhan:onboard'] : []),
     ...(agents.includes('codex') ? ['  Codex — قول: اتبع .burhan/commands/onboard.md'] : []),
   ],
-  ignoredCommittedFiles: (lines) => ['تحذير: الـ .gitignore بتاع المشروع مخبّي الملفات دي. ضيف السطور دي زي ما هي؛ burhan ماعدّلهاش:', ...lines],
+  rootGitignoreBlock: (lines) => ['burhan هيضيف البلوك ده في .gitignore بتاعك، لأن git مخبّي ملفات burhan بيسطّبها وزميل بيعمل pull مش هياخدها. باقي الملف ماتلمّسش:', ...lines.map((l) => `  ${l}`)],
+  ignoredCommittedFiles: (lines, hasRootGitignore) => [hasRootGitignore
+    ? 'تحذير: git لسه مخبّي الملفات دي اللي burhan بيسطّبها، مع إن بلوك burhan موجود في .gitignore: قاعدة بتاعتك بعد البلوك بتخبّيها تاني. انقل البلوك لآخر الملف، أو غيّر القاعدة دي؛ دي السطور اللي البلوك محتاجها:'
+    : 'تحذير: git مخبّي الملفات دي اللي burhan بيسطّبها، والمشروع مفيهوش .gitignore في الجذر عشان burhan يضيف فيه (burhan عمره ما بيعمل واحد). ضيف السطور دي زي ما هي في الملف اللي بيخبّيها:', ...lines],
   outsideWrites: (paths, allowed) => ['تحذير: الكتابة في الملفات دي هتغيّر ملفات برّه المشروع (دي links بتودّي لبرّه):', ...paths.map((path) => `  ${path.rel} → ${path.real} — دي برّه المشروع`), allowed ? '  هتتكتب بسبب --allow-outside-links.' : '  setup هيرفض يكتبها وميغيّرش حاجة إلا لو مررت --allow-outside-links.'],
   existingHooks: (hooks) => [
     'الـ hooks اللي عندك',
@@ -383,7 +402,8 @@ const ar: Messages = {
     hooks: (c, a) => c ? `الـ hooks بتاعة burhan لـ ${a}` : `بيضيف الـ hooks بتاعة burhan لـ ${a}؛ وباقي إعداداتك زي ما هي`,
     bootstrap: (c) => c ? 'إشارة قصيرة لاتفاق الشغل' : 'block قصير في الآخر، والنص بتاعك زي ما هو',
     managed: (c) => c ? 'burhan هو اللي بيديره' : 'متحدّث (burhan بيديره)',
-    gitignore: 'قواعد للفولدرات الخاصة بس: الحالة والشغل والاكتشافات بره git؛ والـ kit والإعدادات والذاكرة ينفع يتسجّلوا',
+    gitignore: 'قواعد للفولدرات الخاصة بس: الحالة والشغل والاكتشافات والنسخة الخاصة من الـ kit بره git؛ والـ kit والإعدادات والذاكرة ينفع يتسجّلوا',
+    rootGitignore: 'بلوك burhan، عشان git يحتفظ بالملفات اللي burhan بيسطّبها؛ وسطورك بتفضل زي ما هي',
     state: 'ملف حالة فاضي الـ agent بيقراه الأول وبيحدّثه',
     removed: 'مبقاش له لازمة بالإعدادات دي',
   },

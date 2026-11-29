@@ -347,7 +347,7 @@ test('I-5: plain uninstall keeps the scoped ignore file and private data stays i
   const r = await un(t, '--apply');
   assert.equal(r.code, 0, r.err + r.out);
   assert.ok(readFileSync(join(t, '.burhan/.gitignore'), 'utf8').includes('local/'));
-  assert.equal(readFileSync(join(t, '.burhan/.gitignore'), 'utf8'), '/local/\n/work/\n/discovery/\n');
+  assert.equal(readFileSync(join(t, '.burhan/.gitignore'), 'utf8'), '/local/\n/work/\n/discovery/\n/kit/\n');
   const st = spawnSync('git', ['status', '--porcelain', '--untracked-files=all'], { cwd: t, encoding: 'utf8' }).stdout;
   assert.ok(!st.includes('.burhan/local/') && !st.includes('.burhan/work/'), st);
   assert.ok(st.includes('.burhan/workflow.config'), st);

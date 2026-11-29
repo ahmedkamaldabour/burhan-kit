@@ -6,6 +6,7 @@ import { skillsLine } from './summary.js';
 import { messages, QUESTIONS, REVIEWER_QUESTION, type Lang } from './messages.js';
 import type { KitProbe } from '../../hooks/core/kit-command.mjs';
 import { kitStepLines } from './kit-step.js';
+import type { KitSeam } from '../kit-install.js';
 
 /** `setup --agent`: the rules for the agent, then one json block with the questions and the recommended answers. */
 export function agentInstructions(target: string, lang: Lang, home: string): string {
@@ -84,15 +85,15 @@ export function readAnswers(file: string, lang: Lang): SetupAnswers {
 }
 
 /** `setup --answers <file> [--apply]`: the summary, or (with --apply) write it and print the after-apply lines. */
-export function runAnswers(target: string, file: string, apply: boolean, io: Io, lang: Lang, home: string, fs?: SetupFilesystem, o: { allowOutside?: boolean; kit?: KitProbe } = {}): number {
+export function runAnswers(target: string, file: string, apply: boolean, io: Io, lang: Lang, home: string, fs?: SetupFilesystem, o: { allowOutside?: boolean; kit?: KitProbe; kitInstall?: KitSeam } = {}): number {
   const a = readAnswers(file, lang);
   const m = messages(a.lang);
-  const plan = planSetup(target, a, home);
+  const plan = planSetup(target, a, home, o.kitInstall === undefined ? undefined : { seam: o.kitInstall, whenMissing: 'install' });
   io.stdout(renderSummary(plan, a.lang, o.allowOutside === true) + '\n');
   if (!apply) return 0;
   applySetup(plan, fs, o);
   io.stdout(`\n${m.wizard.done}\n${m.changeUndo}\n${m.wizard.askAgent}\n`);
-  const kitLines = kitStepLines(plan.install.target, a.lang, o.kit);
+  const kitLines = kitStepLines(plan.install.target, a.lang, o.kitInstall?.probe ?? o.kit);
   if (kitLines.length) io.stdout(`\n${kitLines.join('\n')}\n`);
   io.stdout(`\n${m.onboardStep(a.agents).join('\n')}\n`);
   return 0;

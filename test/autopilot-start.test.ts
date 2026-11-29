@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { scrub } from '../src/lib/autopilot-git.js';
 import { cli, itemDir, planFile, projectWithItem, read, setPlanStatus, storyFile, write } from './item-fixture.js';
@@ -219,6 +219,22 @@ test('park pauses the plan, parks a story that depends on it, counts one failure
   const again = await cli(dir, ['autopilot', 'park', 'run-one', 'bar', '--reason', 'parked a second time by mistake']);
   assert.equal(again.code, 2);
   assert.match(again.err, /run run-one is on baz/);
+});
+
+test('park with a dependent plan that is not valid UTF-8 refuses before any write: every file stays as it was', async () => {
+  const dir = await gitProject();
+  await addItem(dir, 'bar');
+  await addItem(dir, 'baz');
+  write(storyFile(dir), read(storyFile(dir)).replace('**Depends on:** ok', '**Depends on:** bar'));
+  await startRun(dir, 'run-one', 'bar,foo,baz');
+  writeFileSync(planFile(dir), Buffer.concat([Buffer.from(read(planFile(dir)), 'utf8'), Buffer.from([0xff, 0xfe, 0x0a])]));
+  const barPlan = join(itemDir(dir, 'bar'), 'bar-implementation-plan.md');
+  const files = [runFile(dir, 'run-one'), barPlan, planFile(dir)];
+  const before = files.map((f) => readFileSync(f));
+  const r = await cli(dir, ['autopilot', 'park', 'run-one', 'bar', '--reason', 'the tests cannot pass without a decision']);
+  assert.equal(r.code, 2);
+  assert.match(r.err, /not valid UTF-8: nothing was written/);
+  files.forEach((f, i) => assert.ok(readFileSync(f).equals(before[i]!), `${f} is byte-identical`));
 });
 
 test('two parks in a row end the run, and nothing is accepted after it (AC-10, AC-15)', async () => {

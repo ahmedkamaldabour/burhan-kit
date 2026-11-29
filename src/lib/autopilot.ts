@@ -11,7 +11,7 @@ import { readItemFindings } from './findings.js';
 import { putFile, realTarget } from './fs-safe.js';
 import { withLock, writeFileAtomic } from './state-write.js';
 import { MAX_ITEMS, readBatch, refuseLiveClash, refuseUnreadableRuns, unreadableText, warningLines } from './autopilot-plan.js';
-import { itemFolder, overallStatus, planPath, readOr, setFieldLine } from './item-files.js';
+import { itemFolder, overallStatus, planPath, setFieldLine, readForWrite } from './item-files.js';
 import { assertInside, oneLine, today } from './item-io.js';
 import { readItem } from './items.js';
 import { prBody } from './pr-body.js';
@@ -225,7 +225,7 @@ export function autopilotDone(target: string, id: string | undefined, slug: stri
 /** The plan Paused when it was Draft, Approved or In progress (what `state close --outcome Paused` reads); a story with no plan, or a plan that is over, is left as it is. Returns what happened, for the output. */
 function pausePlan(project: string, dir: string, story: string): string {
   const file = planPath(dir, story);
-  const plan = readOr(file);
+  const plan = readForWrite(file);
   if (plan === null) return 'it has no plan: nothing to pause';
   const was = overallStatus(plan);
   if (was !== 'Draft' && was !== 'Approved' && was !== 'In progress') return `its plan is ${was ?? 'without a status'}: left as it is`;
@@ -249,6 +249,22 @@ export function autopilotPark(target: string, id: string | undefined, slug: stri
   const reason = oneLine(o.reason, '--reason');
   if (words(reason) < 3) throw new BurhanError('--reason needs the reason the story is parked, in a sentence (at least 3 words)');
   const docs = docsLocation(target, o.docs).abs;
+  // Read every plan this command may write before the first write: a plan that is not valid UTF-8 refuses here, with every file as it was.
+  readForWrite(planPath(dir, story));
+  {
+    const queue = [story];
+    const seen = new Set<string>([story]);
+    for (let i = 0; i < queue.length; i++) {
+      for (const x of run.stories) {
+        if (x.state !== 'pending' || seen.has(x.id)) continue;
+        let depends = '—';
+        try { depends = readItem(join(docs, x.id), x.id, project).dependsOn; } catch { /* no readable story: it depends on nothing */ }
+        if (!names(depends, queue[i]!)) continue;
+        readForWrite(planPath(join(docs, x.id), x.id));
+        seen.add(x.id); queue.push(x.id);
+      }
+    }
+  }
   const notes = [`${story}: ${pausePlan(project, dir, story)}`];
   const also: string[] = [];
   const now = new Date().toISOString();

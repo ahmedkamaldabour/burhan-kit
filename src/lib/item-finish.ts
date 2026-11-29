@@ -1,21 +1,22 @@
 import { existsSync } from 'node:fs';
 import type { Io } from '../main.js';
 import { checkText, hasContractMarker } from '../hooks/core/item-contract.mjs';
-import { evidenceMatches } from '../hooks/core/evidence-cmd.mjs';
+import { evidenceMatches, type Tester } from '../hooks/core/evidence-cmd.mjs';
 import { readProjectConfig, refusedLineOf } from './config.js';
 import { appliedSentence } from './deviation.js';
 import { BurhanError } from './errors.js';
-import { ereToJs, isPiped, ledgerDir, tryReadLedger, type LedgerRecord } from './evidence.js';
+import { isPiped, ledgerDir, tryReadLedger, type LedgerRecord } from './evidence.js';
 import { putFile, realTarget } from './fs-safe.js';
 import { gateOf, gateOpen, gateSentence, readItemFindings } from './findings.js';
-import { fenced, itemFolder, openDeviations, overallStatus, planPath, planRoute, readOr, routeNeeds, setFieldLine, traceProblem, units, untracedDeviations } from './item-files.js';
+import { fenced, itemFolder, openDeviations, overallStatus, planPath, planRoute, routeNeeds, setFieldLine, traceProblem, units, untracedDeviations, readForWrite } from './item-files.js';
 import { assertInside, oneLine } from './item-io.js';
+import { patternOf } from './pattern.js';
 import { docsLocation } from './status.js';
 import { editAfter, itemRecords, judgeVerify } from './verify.js';
 
-const regex = (ere: string | undefined): RegExp | null => { try { return ere ? new RegExp(ereToJs(ere)) : null; } catch { return null; } };
-/** Matches nothing: a proof pattern that is set but does not compile recognises no proof. */
-const NEVER = /(?!)/;
+const regex = patternOf;
+/** Matches nothing: a proof pattern that is set but not usable (the hooks refuse it) recognises no proof. */
+const NEVER: Tester = { test: () => false };
 
 /** `burhan item finish <slug> [--evidence <text>]`: the plan becomes Completed when the plan follows the contract, every sub-unit is Reviewed, every gate that
  *  comes before Completed is ticked, and a proof is shown: a `burhan verify` record of a proof command that passed on the current code state, or the evidence
@@ -26,7 +27,7 @@ export function itemFinish(target: string, slug: string | undefined, io: Io, o: 
   const project = realTarget(target);
   const { slug: s, dir } = itemFolder(docsLocation(target, o.docs).abs, slug, 'item finish');
   const path = planPath(dir, s);
-  const plan = readOr(path);
+  const plan = readForWrite(path);
   if (plan === null) throw new BurhanError(`item "${s}" has no implementation plan`);
   const current = overallStatus(plan);
   if (current !== 'In progress') throw new BurhanError(`the plan is ${current ?? 'without a status'}; item finish needs it In progress`);

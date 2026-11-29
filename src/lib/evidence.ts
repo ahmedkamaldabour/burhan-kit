@@ -9,6 +9,7 @@ import { findProject } from './find-project.js';
 import { realTarget } from './fs-safe.js';
 import { evidenceMatches } from '../hooks/core/evidence-cmd.mjs';
 import { isAbsoluteOverride } from '../hooks/core/store.mjs';
+import { patternOf } from './pattern.js';
 import { itemRecordsQuiet, type ItemRecords } from './verify.js';
 
 /** One step of a turn, as the turn-audit hook records it (src/hooks/core/turn-audit.mts). */
@@ -38,13 +39,6 @@ export const evidenceRoot = (env: Env = process.env, configured?: string): strin
   // Absolute only — a relative value is ignored, exactly like the hooks' wf_evidence_root.
   return isAbsoluteOverride(chosen) ? chosen : join(env.XDG_STATE_HOME || join(homedir(), '.local/state'), 'burhan/evidence');
 };
-
-/** WF_EVIDENCE_REGEX is a POSIX ERE (the hooks use grep -E); translate its bracket classes for JS. */
-const POSIX: Record<string, string> = { space: '\\s', digit: '0-9', alpha: 'A-Za-z', alnum: 'A-Za-z0-9', upper: 'A-Z', lower: 'a-z', blank: ' \\t', punct: '!-/:-@\\[-`{-~', xdigit: '0-9A-Fa-f', word: '\\w' };
-export const ereToJs = (re: string): string => re
-  .replace(/\[:([a-z]+):\]/g, (m, c: string) => POSIX[c] ?? m)
-  .replace(/\\[<>]/g, '\\b')          // GNU grep word boundaries
-  .replace(/\{,(\d+)\}/g, '{0,$1}');   // ERE {,n}; JS reads it literally
 
 /** The project a path belongs to: the nearest folder at or above it that holds .burhan/WORKFLOW.md (else the path itself), physical path. */
 export function projectRoot(target: string): string {
@@ -80,10 +74,9 @@ export function tryReadLedger(target: string, env: Env = process.env): { recs: L
 }
 
 export function summarizeLedger(recs: LedgerRecord[], evidenceRegex: string): LedgerSummary {
-  let re: RegExp | null = null;
-  try { re = evidenceRegex ? new RegExp(ereToJs(evidenceRegex)) : null; } catch { re = null; }
+  const re = patternOf(evidenceRegex);
   const cmds = recs.filter((r) => r.kind === 'cmd');
-  const ev = re ? cmds.filter((r) => evidenceMatches(re!, r.cmd ?? '')) : [];
+  const ev = re ? cmds.filter((r) => evidenceMatches(re, r.cmd ?? '')) : [];
   const passed = ev.filter((r) => r.status === 'ok');
   return {
     commands: cmds.length,

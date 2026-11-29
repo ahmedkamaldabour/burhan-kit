@@ -8,12 +8,15 @@ import { BurhanError } from './errors.js';
 import { isWritable, putFile, realTarget } from './fs-safe.js';
 import { burhanHookKeys, removeHooks, validHooksFile, type Settings } from './hooks-merge.js';
 import { AGENTS } from './install.js';
+import { withoutBlock } from './root-gitignore.js';
 
 const HOOKS_FILE: Record<Agent, string> = { claude: '.claude/settings.json', codex: '.codex/hooks.json' };
 const BOOT_FILE: Record<Agent, string> = { claude: 'CLAUDE.md', codex: 'AGENTS.md' };
-const KIT = ['WORKFLOW.md', 'SETUP.md', 'VERSION', 'phases', 'templates', 'commands', 'skills', 'hooks']; // .gitignore: handled apart (I-5)
+const KIT = ['WORKFLOW.md', 'SETUP.md', 'VERSION', 'phases', 'templates', 'commands', 'skills', 'hooks', 'kit']; // .gitignore: handled apart (I-5)
 const PROJECT = ['workflow.config', 'bindings.md', 'local']; // R-9: kept unless --all
 const MAX_MARK_SCAN = 1_000_000;
+/** The two texts `.burhan/.gitignore` has when burhan wrote all of it: before the private copy existed, and now. Any other content is the person's and stays. */
+const MANAGED_GITIGNORE = ['/local/\n/work/\n/discovery/\n', '/local/\n/work/\n/discovery/\n/kit/\n'];
 /** What a plain uninstall leaves in .burhan/ (plus project memory, which uninstall never removes). */
 const LEFT_BY_PLAIN = new Set([...PROJECT, '.gitignore', 'work', 'discovery', 'PROJECT.md', 'context']);
 
@@ -98,6 +101,20 @@ export function uninstall(o: { target: string; apply: boolean; all: boolean }, i
     }
   }
 
+  // ---- 1b. burhan's block in the project's root .gitignore: removed whole; every other line stays, in its order, byte for byte (the file is the person's: never removed)
+  const rootIgnore = '.gitignore';
+  if (isFile(abs(rootIgnore))) {
+    if (!contentSafe(rootIgnore)) skipLink(rootIgnore);
+    else {
+      const raw = readFileSync(abs(rootIgnore));
+      const text = raw.toString('utf8');
+      try {
+        const next = Buffer.from(text, 'utf8').equals(raw) ? withoutBlock(rootIgnore, text) : null;
+        if (next !== null) edit(rootIgnore, `edit ${rootIgnore} (burhan's block removed; your lines kept)`, next);
+      } catch (e) { if (!(e instanceof BurhanError)) throw e; left.push(`${rootIgnore} (its burhan block is not one start line followed by one end line: left as it is)`); }
+    }
+  }
+
   // ---- 2. managed .claude files: only those carrying the burhan mark
   const statSafe = (p: string): boolean => { try { return statSync(p).isDirectory(); } catch { return false; } };
   const walk = (dir: string): void => {
@@ -143,7 +160,7 @@ export function uninstall(o: { target: string; apply: boolean; all: boolean }, i
       return (existsSync(abs(rel)) || isLink(abs(rel))) && !ops.some((op) => op.rel === rel);
     });
     if (isLink(abs(ig)) || !contentSafe(ig)) skipLink(ig);
-    else if (!protectedKept && readFileSync(abs(ig), 'utf8') === '/local/\n/work/\n/discovery/\n') rm(ig, `remove ${ig}`);
+    else if (!protectedKept && MANAGED_GITIGNORE.includes(readFileSync(abs(ig), 'utf8'))) rm(ig, `remove ${ig}`);
     else left.push(`${ig} (private-file protection and your ignore rules are kept)`);
   }
 

@@ -36,7 +36,8 @@ test('the session-start hook adds the kit line only when the kit is not found', 
   const onPath = withBurhan(join(tmpDir('burhan-kitline-bin-'), 'bin'));
   assert.ok(!(await messageOf(q, { ...process.env, PATH: onPath })).includes(NEVER_THERE), 'found on the PATH: no line');
   const none = await messageOf(q, noKit());
-  assert.ok(none.includes('npm i -g burhan-kit') && none.includes('run `burhan`'), 'no package.json: the global command');
+  assert.ok(none.includes('npm i --prefix .burhan/kit burhan-kit') && none.includes(`\`node ${join(q, '.burhan/kit/node_modules/burhan-kit/dist/cli.js')}\` runs the private copy`), 'no package.json: the private copy command, never a global one');
+  assert.ok(!none.includes('npm i -g'), 'nothing machine-wide');
 });
 
 test('the hook line fails open: a junk version stamp is not echoed, a missing project still emits the gates', { skip: posixOnly }, async () => {

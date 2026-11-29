@@ -59,7 +59,7 @@ for f in "$EN" "$AR"; do
 
   # Facts the pages must carry (names, not sentences).
   for needle in 'all 6 hooks wired' 'NNN-slug' '--apply' '--already-satisfied' 'allow-outside-links' 'WF_ITEM_CONTRACT' \
-    'ubuntu-24.04' 'macos-latest' 'windows-latest' 'ci.yml' 'release.yml' '2.1.139' 'npm i -D burhan-kit' 'npm i -g burhan-kit' 'kit command' \
+    'ubuntu-24.04' 'macos-latest' 'windows-latest' 'ci.yml' 'release.yml' '2.1.139' 'npm i -D burhan-kit' 'node .burhan/kit/node_modules/burhan-kit/dist/cli.js' 'kit command' \
     'burhan-story' 'burhan-plan' 'burhan-build' 'burhan-debug' 'burhan-review' 'burhan-done' \
     'session-gates' 'prompt-router' 'pre-commit-check' 'pre-edit-skill' 'post-edit-reminder' 'turn-audit'; do
     check "facts: $f has $needle" "$body" has "$needle"

@@ -4,6 +4,8 @@
 . "$(dirname "$0")/lib.sh"
 CLI="$T_ROOT/dist/cli.js"
 [ -f "$CLI" ] || { echo "  FAIL - $CLI missing: run npm run build"; exit 1; }
+# init installs the kit when no kit command is found. These cases stand for a machine where one is (a burhan on the PATH), so no package manager is ever started here.
+KIT_STUB="$(t_tmp)"; printf '#!/bin/sh\n' > "$KIT_STUB/burhan"; chmod +x "$KIT_STUB/burhan"; export PATH="$KIT_STUB:$PATH"
 repo() { local d; d="$(t_tmp)"; git -C "$d" init -q; printf '%s' "$d"; }
 inst() { node "$CLI" init "$@" 2>&1; echo "rc=$?"; }
 upg()  { node "$CLI" upgrade "$@" 2>&1; echo "rc=$?"; }
@@ -185,11 +187,11 @@ check "Claude bootstrap imports bindings.md" "$(cat "$R/CLAUDE.md")" has "@.burh
 check "installer wording no longer claims hooks are inert (QC8)" "$(inst "$(repo)" --agents claude --apply)" lacks "inert"
 echo "init — team layout"
 R="$(repo)"; inst "$R" --agents claude --apply >/dev/null
-check_eq ".burhan/.gitignore ignores the private folders" "$(cat "$R/.burhan/.gitignore")" "$(printf '/local/\n/work/\n/discovery/')"
+check_eq ".burhan/.gitignore ignores the private folders" "$(cat "$R/.burhan/.gitignore")" "$(printf '/local/\n/work/\n/discovery/\n/kit/')"
 check "config template defaults the state file to local/" "$(cat "$R/.burhan/workflow.config")" has '.burhan/local/PROGRESS.md'
 check "command installed under the burhan namespace" "$( [ -f "$R/.claude/commands/burhan/e2e.md" ] && [ -f "$R/.claude/commands/burhan/qc.md" ] && echo yes)" has yes
 printf 'build/\n' > "$R/.burhan/.gitignore"; inst "$R" --agents claude --apply >/dev/null
-check_eq "existing .gitignore kept, private rules appended" "$(cat "$R/.burhan/.gitignore")" "$(printf 'build/\n/local/\n/work/\n/discovery/')"
+check_eq "existing .gitignore kept, private rules appended" "$(cat "$R/.burhan/.gitignore")" "$(printf 'build/\n/local/\n/work/\n/discovery/\n/kit/')"
 R="$(repo)"; inst "$R" --agents claude --apply >/dev/null
 printf 'WF_STATE_FILE="docs/PROGRESS.md"\n' >> "$R/.burhan/workflow.config"
 check "a shared WF_STATE_FILE gets a note" "$(upg "$R")" has "WF_STATE_FILE"

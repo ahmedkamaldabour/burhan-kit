@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { itemBlock, itemField, itemResolved, itemRoute, itemSlugs, stateNow, type Check } from './lib.mjs';
-import { kitMissing, realKitProbe } from './kit-command.mjs';
+import { kitCommand, kitMissing, privateLauncher, realKitProbe } from './kit-command.mjs';
 import { clearStateSnapshot, fingerprintSnapshot, linkedItem } from './store.mjs';
 import { AUTOPILOT_DIR, liveRuns, OWNER_NAME, RUN_FILE, type Run } from './autopilot-run.mjs';
 
@@ -40,7 +40,7 @@ function kitLine(project: string, env: NodeJS.ProcessEnv): string {
     if (version !== null && !/^\d+\.\d+\.\d+([-+][0-9A-Za-z.-]+)?$/.test(version)) version = null;
     const cmd = kitMissing(project, realKitProbe(env), version);
     if (cmd === null) return '';
-    const after = cmd.startsWith('npm i -g') ? 'run `burhan`, which is then on the PATH' : '`npx burhan-kit` runs the copy installed in the project';
+    const after = cmd.startsWith('npm i --prefix') ? `\`${privateLauncher(project, process.platform, true)}\` runs the private copy` : '`npx burhan-kit` runs the copy installed in the project';
     return `⚑ KIT COMMAND NOT FOUND: burhan is not installed in this project and is not on the PATH, so \`npx burhan-kit\` would download the package. That needs the network and may be blocked (a sandbox, an auto-mode check). This holds for every burhan command, the first-use setup too: do not install it yourself without the person's yes. Ask them to run \`${cmd}\` once in the project; after that ${after}.`;
   } catch { return ''; }
 }
@@ -102,7 +102,7 @@ export const sessionGates: Check = ({ cfg, project, ev, env }) => {
   if (kit !== '') out.push(kit);
   if (autopilotNote !== '') out.push(autopilotNote);
   out.push(...autopilotLines(live));
-  if (cfg.WF_STACK_SETUP === 'pending') out.push("⚑ FIRST USE: burhan's project checks are not set up yet. Do this FIRST, whatever the person's first message says (a greeting too): run `npx burhan-kit setup --stack` and follow it. That command only prints instructions and writes no file, so run it without asking and show the person the block it describes at once. Do not ask what they want to work on before it. When it finishes, go on to the project onboarding in this same session without stopping to ask (Claude Code: /burhan:onboard · Codex: follow .burhan/commands/onboard.md), then go on with their request.");
+  if (cfg.WF_STACK_SETUP === 'pending') out.push("⚑ FIRST USE: burhan's project checks are not set up yet. Do this FIRST, whatever the person's first message says (a greeting too): run `" + kitCommand(project, realKitProbe(env), { absolute: true }) + " setup --stack` and follow it. That command only prints instructions and writes no file, so run it without asking and show the person the block it describes at once. Do not ask what they want to work on before it. When it finishes, go on to the project onboarding in this same session without stopping to ask (Claude Code: /burhan:onboard · Codex: follow .burhan/commands/onboard.md), then go on with their request.");
   if (oldPlanOnly) out.push(oldPlanOnly);
 
   if (slugs.length > 1 && item === '') {

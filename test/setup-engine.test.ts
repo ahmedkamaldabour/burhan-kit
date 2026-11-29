@@ -66,7 +66,7 @@ test('applySetup: config, private folder ignore file, healthy doctor', () => {
   assert.equal(c.values.WF_STACK_SETUP, 'pending');
   assert.equal(c.values.WF_MODE_DEFAULT, 'step');
   assert.deepEqual(c.problems, []);
-  assert.equal(readFileSync(join(t, '.burhan/.gitignore'), 'utf8'), '/local/\n/work/\n/discovery/\n');
+  assert.equal(readFileSync(join(t, '.burhan/.gitignore'), 'utf8'), '/local/\n/work/\n/discovery/\n/kit/\n');
   const cs = runChecks(t, good);
   assert.deepEqual(cs.filter((x) => x.status === 'fail'), []);
   assert.deepEqual(cs.filter((x) => x.text.includes('unknown config keys')), []);

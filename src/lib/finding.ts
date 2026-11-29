@@ -6,7 +6,7 @@ import { approvalLine, logBefore, underRefusal } from './autopilot-under.js';
 import { readProjectConfig } from './config.js';
 import { BurhanError } from './errors.js';
 import { putFile, realTarget } from './fs-safe.js';
-import { deviations, itemFolder, planPath, readOr, units } from './item-files.js';
+import { deviations, itemFolder, planPath, readOr, units, readForWrite } from './item-files.js';
 import { assertInside, oneLine, today } from './item-io.js';
 import { accepted, fieldLine, latestQcFile } from './items.js';
 import { kitDir } from './kit.js';
@@ -31,7 +31,7 @@ function locate(dir: string, s: string, spec: string | undefined): { file: strin
     const n = Number(m[1]);
     const rel = `reviews/${s}-review.md`;
     if (isLink(join(dir, rel))) throw new BurhanError(`the review file ${rel} is a link: burhan does not read or write through a link (it may lead outside the project)`);
-    const text = readOr(join(dir, rel));
+    const text = readForWrite(join(dir, rel));
     if (text === null) throw new BurhanError(`there is no review file yet: run burhan review add ${s} --kind review --unit ${n} --by "<agent · model · context>" first`);
     const scope = reviewScopes(rel, text).filter((x) => x.units.includes(n)).pop();
     if (scope === undefined) throw new BurhanError(`the review file has no section for Sub-unit ${n}: run burhan review add ${s} --kind review --unit ${n} --by "<agent · model · context>" first`);
@@ -40,7 +40,7 @@ function locate(dir: string, s: string, spec: string | undefined): { file: strin
   const file = m[2] === undefined ? latestQcFile(dir, s) : join(dir, 'reviews', m[2] === '1' ? `${s}-qc.md` : `${s}-qc-r${m[2]}.md`);
   const rel = relative(dir, file).split('\\').join('/');
   if (isLink(file)) throw new BurhanError(`the QC report ${rel} is a link: burhan does not read or write through a link (it may lead outside the project)`);
-  const text = readOr(file);
+  const text = readForWrite(file);
   if (text === null) throw new BurhanError(`there is no ${m[2] === undefined ? 'QC report' : `QC round ${m[2]}`} yet: run burhan review add ${s} --kind qc --by "<agent · model · context>" --verdict "PASS" or "FAIL — N issues" first`);
   return { file, rel, text, scope: qcScope(rel, text, Number(/-qc-r(\d+)\.md$/.exec(rel)?.[1] ?? 1)) };
 }
@@ -185,7 +185,7 @@ export function findingDecide(root: string, slug: string | undefined, id: string
   if (f.decision !== '') throw new BurhanError(`finding #${id} is already decided (${f.decision}: ${f.pointer}); a decision is not overwritten`);
   const { decision, pointer } = resolveDecision(project, dir, s, f, id, o);
   if (act.under !== null) underRefusal(f, decision);
-  const text = readOr(join(dir, f.file));
+  const text = readForWrite(join(dir, f.file));
   if (text === null) throw new BurhanError(`${f.file} cannot be read`);
   assertInside(project, join(dir, f.file));
   // The run's line first (logBefore): a row that stands always has its line, and a row that cannot be written leaves none.
@@ -260,7 +260,7 @@ export function findingDecideMany(root: string, slug: string | undefined, o: { s
   // Every file is read, changed in memory and checked as writable BEFORE the first write: a file that cannot be written leaves nothing half done.
   const next = new Map<string, string>();
   for (const file of new Set(todo.map((t) => t.f.file))) {
-    let text = readOr(join(dir, file));
+    let text = readForWrite(join(dir, file));
     if (text === null) throw new BurhanError(`${file} cannot be read`);
     for (const t of todo.filter((x) => x.f.file === file)) text = withDecision(text, t.f, t.decision, `${t.pointer}${act.under === null ? `${OWNER_SAID}"${quote}"` : ` — by policy, ${by}`}`, stamp);
     assertInside(project, join(dir, file));
@@ -331,7 +331,7 @@ export function findingDiscover(root: string, slug: string | undefined, o: { by?
   const texts = made.map((m) => ({ ...m, text: discoveryText(template, m.f, s, docs.rel, act.under === null ? by : `autopilot run ${act.under.run.id}`, date) }));
   if (existsSync(folder) && !statSync(folder).isDirectory()) throw new BurhanError(`the discovery folder ${rel} is not a folder: finding discover wrote nothing`);
   const indexFile = join(folder, 'README.md');
-  const had = readOr(indexFile);
+  const had = readForWrite(indexFile);
   const title = (t: string): string => /^# (.*)$/m.exec(t)?.[1] ?? '';
   const lines = texts.map((m) => `- ${date} — ${title(m.text)} — Planned (opened by burhan finding discover from ${s}) — ${m.name}`);
   assertInside(project, indexFile);
@@ -339,7 +339,7 @@ export function findingDiscover(root: string, slug: string | undefined, o: { by?
   // Every review file is read, changed in memory and checked as writable BEFORE the first write: a file that cannot be written leaves nothing half done.
   const reviews: { path: string; text: string }[] = [];
   for (const file of new Set(texts.map((m) => m.f.file))) {
-    let text = readOr(join(dir, file));
+    let text = readForWrite(join(dir, file));
     if (text === null) throw new BurhanError(`${file} cannot be read`);
     for (const m of texts.filter((x) => x.f.file === file)) text = withDecision(text, m.f, 'discovery', m.name, `${by} · ${date}`);
     assertInside(project, join(dir, file));

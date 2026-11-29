@@ -7,7 +7,7 @@ import { BurhanError } from './errors.js';
 import { putFile, realTarget } from './fs-safe.js';
 import { tickCloseOut } from './gate-tick.js';
 import { assertInside, isSlug, SLUG_RULE } from './item-io.js';
-import { ambiguous, itemFolder, planPath, readOr } from './item-files.js';
+import { ambiguous, itemFolder, planPath, readForWrite } from './item-files.js';
 import { readItem } from './items.js';
 import { matchItem } from '../hooks/core/item-id.mjs';
 import { editStateFile } from './state-write.js';
@@ -222,7 +222,7 @@ function tickPlanBox(project: string, dir: string, id: string, outcome: string):
   if (!TICKS_CLOSE_OUT.includes(outcome)) return `the Close-out box stays open: ${outcome} does not tick it (only QC PASS and Done (no QC) do)`;
   try {
     const path = planPath(dir, id);
-    const plan = readOr(path);
+    const plan = readForWrite(path);
     if (plan === null) return `the Close-out box was not ticked: ${id} has no implementation plan file`;
     const r = tickCloseOut(plan, CLOSE_OUT_EVIDENCE);
     if (r.kind === 'already') return 'the Close-out box was already ticked: left as it is';
@@ -248,6 +248,8 @@ export function stateClose(target: string, slug: string, o: { outcome?: string; 
   if (item.state !== o.outcome) throw new BurhanError(`item "${id}" is "${item.state}", not "${o.outcome}": the closed line records where the item really is (finish it or approve its QC first)`);
   const line = formatClosedLine({ slug: id, route: item.typeScope, outcome: o.outcome, commit: o.commit, folder: o.folder });
   if (parseClosedLine(line) === null) throw new BurhanError('that would not be a closed line: --commit is 7 to 40 hex characters or "uncommitted", --folder is a path with no " · " and no space at either end');
+  // The plan is read as text again after the closed line is written, to tick its Close-out box: refuse a plan that is not valid UTF-8 now, before anything is written.
+  if (TICKS_CLOSE_OUT.includes(o.outcome)) readForWrite(planPath(dir, id));
   editStateFile(statePath, (text) => closeBlock(text, headingFor(text, id, stateRel), line), { label: stateRel });
   io.stdout(`state close: ${id} is now one line in ${stateRel}\n  ${line}\n  plan: ${tickPlanBox(project, dir, id, o.outcome)}\n`);
   return 0;

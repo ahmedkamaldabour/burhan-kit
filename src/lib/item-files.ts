@@ -41,6 +41,16 @@ export const readOr = (path: string): string | null => {
   try { return lstatSync(path).isFile() ? readFileSync(path, 'utf8') : null; } catch { return null; }
 };
 
+/** `readOr` for a command that writes the file back: the same text, but a plain file whose bytes are not valid UTF-8 is refused with its name. Reading such a file as text turns each bad byte into U+FFFD, and the command would
+ *  then save that text over the file, so a Latin-1 plan or a story edited in a legacy editor would be changed in places the command never touched. Nothing has been written when this throws. */
+export const readForWrite = (path: string): string | null => {
+  let raw: Buffer;
+  try { if (!lstatSync(path).isFile()) return null; raw = readFileSync(path); } catch { return null; }
+  const text = raw.toString('utf8');
+  if (!Buffer.from(text, 'utf8').equals(raw)) throw new BurhanError(`${path} is not valid UTF-8: nothing was written (fix the file, then run the command again)`);
+  return text;
+};
+
 /** The sub-unit numbers a review heading names: `Sub-unit 3`, a group `Sub-units 1–3` or `Sub-units 5, 7` (the form of kit/templates/review.md). */
 export function reviewHeadingUnits(line: string): number[] {
   const m = /^#{2,4}[ \t].*?Sub-units?[ \t]+(\d[\d,\s–-]{0,200})/.exec(line);

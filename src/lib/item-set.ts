@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import type { Io } from '../main.js';
 import { BurhanError } from './errors.js';
 import { putFile, realTarget } from './fs-safe.js';
-import { hasReviewSection, itemFolder, overallStatus, planPath, qcVerdict, readOr, RUNGS, setFieldLine, units, withRung } from './item-files.js';
+import { hasReviewSection, itemFolder, overallStatus, planPath, qcVerdict, readOr, RUNGS, setFieldLine, units, withRung, readForWrite } from './item-files.js';
 import { assertInside, oneLine, today } from './item-io.js';
 import { latestQcFile } from './items.js';
 import { placeholderReport } from './placeholders.js';
@@ -20,7 +20,7 @@ export function itemSet(target: string, slug: string | undefined, args: string[]
     // A findings file (a read-only route) has no plan: `item set <slug> findings concluded` sets its Status.
     if (args[1]?.toLowerCase() !== 'concluded' || args.length !== 2) throw new BurhanError('item set findings needs one status: concluded');
     const file = join(dir, `${s}-findings.md`);
-    const text = readOr(file);
+    const text = readForWrite(file);
     if (text === null) throw new BurhanError(`item "${s}" has no findings file`);
     const left = placeholderReport(project, text, 'findings');
     if (left !== null) throw new BurhanError(`the findings file has ${left}: fill it in first (burhan item check ${s})`);
@@ -32,7 +32,7 @@ export function itemSet(target: string, slug: string | undefined, args: string[]
     return 0;
   }
   const path = planPath(dir, s);
-  const plan = readOr(path);
+  const plan = readForWrite(path);
   if (plan === null) throw new BurhanError(`item "${s}" has no implementation plan`);
   const current = overallStatus(plan);
   if (current === null) throw new BurhanError('the plan has no **Overall status:** line: run burhan item check');

@@ -57,7 +57,7 @@ for needle in 'all 6 hooks wired' 'WF_DOCS_DIR' 'WF_DISCOVERY_DIR' 'VERIFICATION
   check "English has $needle" "$(cat "$EN")" has "$needle"
   check "Arabic has $needle" "$(cat "$AR")" has "$needle"
 done
-for needle in '2.1.139' 'npm i -D burhan-kit' 'npm i -g burhan-kit' 'kit command'; do
+for needle in '2.1.139' 'npm i -D burhan-kit' 'node .burhan/kit/node_modules/burhan-kit/dist/cli.js' 'kit command'; do
   check "English has $needle" "$(cat "$EN")" has "$needle"
   check "Arabic has $needle" "$(cat "$AR")" has "$needle"
 done
@@ -93,7 +93,7 @@ while IFS= read -r name; do
   check "English names the uninstalled kit entry \`$name\`" "$(cat "$EN")" has "\`$name\`"
   check "Arabic names the uninstalled kit entry \`$name\`" "$(cat "$AR")" has "\`$name\`"
 done <<< "$kit_dirs"
-check "the uninstall list has 8 kit entries (never a pass on an empty list)" "$n_kit" has 8
+check "the uninstall list has 9 kit entries (never a pass on an empty list)" "$n_kit" has 9
 
 # The task folder, the terms, the state and verify rules.
 for needle in 'NNN-slug-story.md' 'NNN-slug-verify.jsonl' 'NNN-slug-state-notes.md' 'NNN-slug-already-satisfied.md' \
