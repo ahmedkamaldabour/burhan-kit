@@ -1,8 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { spawnSync } from 'node:child_process';
+
+/** The launcher file a package manager leaves in `.bin`: Windows has a `.cmd` twin, no extensionless file. */
+const BIN = process.platform === 'win32' ? 'burhan.cmd' : 'burhan';
 import { kitFound, realKitProbe } from '../src/hooks/core/kit-command.mjs';
 import { runChecks } from '../src/lib/doctor.js';
 import { readVersion } from '../src/lib/kit.js';
@@ -57,7 +60,7 @@ test('AC-15 init --apply runs the command once in the project, before any burhan
   assert.deepEqual(kit.calls[0], { file: 'npm', args: ['i', '-D', `burhan-kit@${V}`], cwd: realpath(p) });
   assert.deepEqual(kit.burhanThere, [false], 'no burhan file existed when the install started');
   assert.ok(r.out.indexOf('kit → npm i -D') < r.out.indexOf('kit files → .burhan/'), 'the install is the first step');
-  assert.ok(existsSync(join(p, 'node_modules/.bin/burhan')));
+  assert.ok(existsSync(join(p, 'node_modules/.bin/' + BIN)));
   assert.ok(existsSync(join(p, '.burhan/WORKFLOW.md')));
 });
 const realpath = (p: string): string => realpathSync(p);
@@ -104,7 +107,7 @@ test('AC-15 the setup path does the same: setup --answers and the wizard list th
   assert.equal(await runWizard(w, c.io, scriptedPrompter(['use', 'apply']), 'en', home, false, wk.seam.probe, wk.seam), 0, c.o.err);
   assert.equal(wk.calls.length, 1);
   assert.deepEqual(wk.burhanThere, [false]);
-  assert.ok(existsSync(join(w, 'node_modules/.bin/burhan')) && existsSync(join(w, '.burhan/bindings.md')));
+  assert.ok(existsSync(join(w, 'node_modules/.bin/' + BIN)) && existsSync(join(w, '.burhan/bindings.md')));
 });
 
 test('AC-16 no package.json: a private copy in .burhan/kit; the dry run lists the exact command and runs nothing, --apply runs it once before any burhan file', async () => {
@@ -123,7 +126,7 @@ test('AC-16 no package.json: a private copy in .burhan/kit; the dry run lists th
   assert.deepEqual(kit.calls[0]!.args, ['i', '--prefix', '.burhan/kit', `burhan-kit@${V}`]);
   assert.ok(!kit.calls[0]!.args.some((x) => x === '-g' || x === '--global') && kit.calls[0]!.file === 'npm', 'nothing machine-wide, no sudo');
   assert.deepEqual(kit.burhanThere, [false]);
-  assert.ok(existsSync(join(p, '.burhan/kit/node_modules/.bin/burhan')));
+  assert.ok(existsSync(join(p, '.burhan/kit/node_modules/.bin/' + BIN)));
   assert.ok(!existsSync(join(p, 'package.json')) && !existsSync(join(p, 'node_modules')), 'nothing at the project root');
   assert.equal(kitFound(p, realKitProbe({ PATH: tmpDir('burhan-kitinst-plain-') })), true, 'found with a plain PATH, no network');
 });
@@ -166,7 +169,7 @@ test('AC-17 a failed private install leaves a folder that was already there, and
 test('AC-18 a kit that is already found runs nothing and prints no install line; init --apply twice installs once', async () => {
   const have = project({ packageJson: true });
   mkdirSync(join(have, 'node_modules/.bin'), { recursive: true });
-  writeFileSync(join(have, 'node_modules/.bin/burhan'), '#!/bin/sh\n', { mode: 0o755 });
+  writeFileSync(join(have, 'node_modules/.bin/' + BIN), '#!/bin/sh\n', { mode: 0o755 });
   const k1 = fakeKit();
   const r1 = await init(have, k1, '--apply');
   assert.equal(r1.code, 0, r1.err);
@@ -223,7 +226,7 @@ test('AC-26 .burhan/.gitignore names /kit/ after init --apply and after upgrade 
   await init(p, fakeKit(), '--apply');
   assert.equal(readFileSync(join(p, '.burhan/.gitignore'), 'utf8'), MANAGED);
   const status = spawnSync('git', ['status', '--porcelain', '--untracked-files=all'], { cwd: p, encoding: 'utf8' }).stdout;
-  assert.ok(existsSync(join(p, '.burhan/kit/node_modules/.bin/burhan')));
+  assert.ok(existsSync(join(p, '.burhan/kit/node_modules/.bin/' + BIN)));
   assert.ok(!/\.burhan\/kit\//.test(status), status);
   assert.ok(!status.includes('.burhan/local/') && !status.includes('.burhan/work/'), status);
 
@@ -266,7 +269,8 @@ test('AC-25 upgrade --apply updates a private copy that is another version, once
   assert.equal(none.calls.length, 0, 'upgrade never changes package.json');
   assert.ok(f.o.out.includes(`NOTE: the kit command is not installed in this project: run npm i -D burhan-kit@${V} once yourself`), f.o.out);
 });
-function rmKit(p: string): void { spawnSync('rm', ['-rf', join(p, 'node_modules')]); }
+function rmAll(...paths: string[]): void { for (const x of paths) rmSync(x, { recursive: true, force: true }); } // not `rm -rf`: Windows has no rm
+function rmKit(p: string): void { rmAll(join(p, 'node_modules')); }
 
 test('AC-24 uninstall --apply removes .burhan/kit/ with the other kit folders and keeps the person\'s files; the dry run lists it; .burhan/.gitignore goes only when it is exactly the managed text', async () => {
   const p = project();
@@ -275,7 +279,7 @@ test('AC-24 uninstall --apply removes .burhan/kit/ with the other kit folders an
   const dry = capture(p);
   assert.equal(await runCli(['uninstall', p], dry.io), 0, dry.o.err);
   assert.ok(dry.o.out.includes('remove .burhan/kit'), dry.o.out);
-  assert.ok(existsSync(join(p, '.burhan/kit/node_modules/.bin/burhan')), 'a dry run changes nothing');
+  assert.ok(existsSync(join(p, '.burhan/kit/node_modules/.bin/' + BIN)), 'a dry run changes nothing');
   const run = capture(p);
   assert.equal(await runCli(['uninstall', p, '--apply'], run.io), 0, run.o.err);
   assert.ok(!existsSync(join(p, '.burhan/kit')), 'the private copy is gone');
@@ -283,21 +287,21 @@ test('AC-24 uninstall --apply removes .burhan/kit/ with the other kit folders an
 
   const clean = project();
   await init(clean, fakeKit(), '--apply');
-  spawnSync('rm', ['-rf', join(clean, '.burhan/work'), join(clean, '.burhan/local'), join(clean, '.burhan/workflow.config'), join(clean, '.burhan/bindings.md')]);
+  rmAll(join(clean, '.burhan/work'), join(clean, '.burhan/local'), join(clean, '.burhan/workflow.config'), join(clean, '.burhan/bindings.md'));
   assert.equal(await runCli(['uninstall', clean, '--apply'], capture(clean).io), 0);
   assert.ok(!existsSync(join(clean, '.burhan/.gitignore')), 'exactly the managed text: removed');
 
   const mine = project();
   await init(mine, fakeKit(), '--apply');
   writeFileSync(join(mine, '.burhan/.gitignore'), `${MANAGED}/cache/\n`);
-  spawnSync('rm', ['-rf', join(mine, '.burhan/work'), join(mine, '.burhan/local')]);
+  rmAll(join(mine, '.burhan/work'), join(mine, '.burhan/local'));
   assert.equal(await runCli(['uninstall', mine, '--apply'], capture(mine).io), 0);
   assert.equal(readFileSync(join(mine, '.burhan/.gitignore'), 'utf8'), `${MANAGED}/cache/\n`, 'the person\'s line keeps the file');
 
   const old = project();
   await init(old, fakeKit(), '--apply');
   writeFileSync(join(old, '.burhan/.gitignore'), '/local/\n/work/\n/discovery/\n');
-  spawnSync('rm', ['-rf', join(old, '.burhan/work'), join(old, '.burhan/local'), join(old, '.burhan/workflow.config'), join(old, '.burhan/bindings.md')]);
+  rmAll(join(old, '.burhan/work'), join(old, '.burhan/local'), join(old, '.burhan/workflow.config'), join(old, '.burhan/bindings.md'));
   assert.equal(await runCli(['uninstall', old, '--apply'], capture(old).io), 0);
   assert.ok(!existsSync(join(old, '.burhan/.gitignore')), 'the text an older burhan wrote is the managed text too');
 });

@@ -19,7 +19,7 @@ export function fakeKit(answer: Partial<KitRunResult> = {}): FakeKit {
       if (r.args.includes('--prefix')) mkdirSync(join(r.cwd, '.burhan', 'kit'), { recursive: true }); // the real npm creates the prefix folder before it reaches the registry
       return { status: null, output: '', ...answer };
     }
-    const exe = (dir: string): void => { mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, 'burhan'), '#!/bin/sh\n'); chmodSync(join(dir, 'burhan'), 0o755); };
+    const exe = (dir: string): void => { mkdirSync(dir, { recursive: true }); const name = process.platform === 'win32' ? 'burhan.cmd' : 'burhan'; writeFileSync(join(dir, name), process.platform === 'win32' ? '@echo off\r\n' : '#!/bin/sh\n'); chmodSync(join(dir, name), 0o755); };
     if (r.args.includes('--prefix')) {
       const kit = join(r.cwd, '.burhan', 'kit', 'node_modules');
       exe(join(kit, '.bin'));
