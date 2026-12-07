@@ -30,7 +30,11 @@ docs/burhan/work/ docs/burhan/discovery/                        optional shared 
 - When the project's root `.gitignore` makes git ignore files burhan installs (the owner's case: `.claude/*` with only `commands/`, `hooks/` and `settings.json` re-included, so the skills and agents were never committed),
   `init --apply`, `setup` and `upgrade --apply` add the exact lines that keep them to one block between `# burhan:start` and `# burhan:end` at the end of that file; the dry run shows the block, the rest of your file is
   never changed or reordered (a CRLF file keeps its line ends), a second run adds nothing, and `uninstall --apply` removes the block. burhan never creates a root `.gitignore`, and writes nothing outside a git work tree or when
-  nothing is ignored. A rule of yours after the block that ignores the files again is yours to change: `doctor` reports it.
+  nothing is ignored. The block is worked out from the `.gitignore` files the project commits (the root one and those in folders), with the block itself taken out. A rule that lives on one machine
+  (`.git/info/exclude`, the global excludes file, a `core.excludesFile` in `.git/config`) never reaches it: `doctor` and the output of `init`, `setup` and `upgrade` name such a rule with its file, line and pattern, and only you change it.
+  The block only un-hides inside `.burhan/`, so `PROJECT.md` and `context/` stay committable; in a folder burhan does not own (`.claude/skills/`, for example) it hides the rest of the folder again, as your rule did.
+  `upgrade --apply` rewrites a block that is not the one these files call for (one that 0.10.0 wrote from a rule of one machine, for example), and removes it when none is needed.
+  A rule of yours after the block, or a `.gitignore` in a folder below, that ignores the files again is yours to change: `doctor` reports it.
   Private defaults are `.burhan/work/` and `.burhan/discovery/`; shared paths are
   `docs/burhan/work/` and `docs/burhan/discovery/`. Custom paths need no burhan namespace.
 - Agent hook config is merged: your existing settings and hooks stay active; only exact command

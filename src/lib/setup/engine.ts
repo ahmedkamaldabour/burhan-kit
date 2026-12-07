@@ -16,7 +16,7 @@ import type { KitOption } from '../kit-install.js';
 export { recommended } from './answers.js';
 export type { DiscoveryChoice, DocsChoice, SetupAnswers } from './answers.js';
 export { renderSummary } from './summary.js';
-export { committedSetupFiles, ignoredCommittedSetupFiles } from '../committed-files.js';
+export { committedSetupFiles, sharedIgnore } from '../committed-files.js';
 
 export interface SetupPlan {
   answers: SetupAnswers;

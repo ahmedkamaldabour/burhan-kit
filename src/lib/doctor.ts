@@ -12,7 +12,8 @@ import { docsLocation } from './status.js';
 import { kitFound, kitMissing, realKitProbe, type KitProbe } from '../hooks/core/kit-command.mjs';
 import { agentInstalled, hookKey, type HookEntry, type Settings } from './hooks-merge.js';
 import { kitDir, nodeHooksDir, readVersion } from './kit.js';
-import { ignoredCommittedSetupFiles } from './setup/engine.js';
+import { aboveHint, hiddenFolderText, listedFiles, privateRuleLines, privateRulesText, sharedIgnore } from './committed-files.js';
+import { blockLinesOf } from './root-gitignore.js';
 import { readBaseline, readProjectFile } from '../hooks/core/baseline.mjs';
 import { ereRefusal } from '../hooks/core/ere.mjs';
 import { inspect } from './inspect.js';
@@ -275,15 +276,38 @@ export function runChecks(targetIn: string, probe: Probe = realProbe): Check[] {
     }
   } catch { add('skip', 'project memory: could not be read'); }
 
-  const ignoredCommitted = ignoredCommittedSetupFiles(target);
-  if (ignoredCommitted.length) {
+  // ---- the root .gitignore block: what the project's own .gitignore files call for, a rule the block cannot override, and the rules of this machine only (named, never written)
+  const shared = sharedIgnore(target);
+  if (shared.outsideGit) { /* not a git work tree: burhan reads and writes nothing in .gitignore */ }
+  else if (shared.problem !== null) add('warn', `could not check which files burhan installs git ignores: ${shared.problem}`);
+  else if (shared.hiddenFolder !== null) add('warn', hiddenFolderText(shared.hiddenFolder));
+  else {
+    const block = shared.block!;
     const rootText = readText(join(target, '.gitignore'));
-    const lines = ignoredCommitted.join('\n');
-    add('warn', rootText === null
-      ? `git ignores setup files, and this project has no root .gitignore for burhan to add to (burhan never creates one). Add these exact lines to the file that ignores them:\n${lines}`
-      : /^# burhan:start/m.test(rootText)
-        ? `git ignores setup files although .gitignore holds burhan's block: a rule of yours after it ignores them again, or the block is older than this kit. Move the block to the end of the file (burhan upgrade --apply adds missing lines inside the block but never moves it), or change that rule; these are the lines the block needs:\n${lines}`
-        : `git ignores setup files. burhan init --apply, burhan setup and burhan upgrade --apply add these exact lines to your .gitignore between # burhan:start and # burhan:end:\n${lines}`);
+    const current = rootText === null ? [] : blockLinesOf('.gitignore', rootText);
+    const right = current.length === block.length && current.every((line, i) => line === block[i]);
+    const lines = block.join('\n');
+    if (rootText === null && block.length > 0) {
+      const hint = aboveHint(shared.hidingRules, block);
+      add('warn', `git ignores setup files because of these rules, and this project has no .gitignore in its own folder for burhan to write its block in (burhan never creates one):\n${privateRuleLines(shared.hidingRules).join('\n')}\n`
+        + "The lines below un-hide the files only from a .gitignore in this project's folder: create an empty one there and run burhan upgrade --apply, which writes them in it as its block."
+        + (hint === null ? '' : ` In ${hint.file} they change nothing as they are; there they work only after its rule, with ${hint.from} in front of each path (${hint.example} for ${hint.line}).`)
+        + `\n${lines}`);
+    } else if (rootText !== null && !right) add('warn', !/^# burhan:start/m.test(rootText)
+      ? `git ignores setup files. burhan init --apply, burhan setup and burhan upgrade --apply add these exact lines to your .gitignore between # burhan:start and # burhan:end:\n${lines}`
+      : block.length === 0
+        ? "burhan's block in .gitignore is not needed: the project's own .gitignore files hide none of the files burhan installs (they changed since it was written, it is older than this kit, or it came from a rule of one machine). burhan upgrade --apply removes it"
+        : `burhan's block in .gitignore is not the one the project's own .gitignore files call for (they changed since it was written, it is older than this kit, or it came from a rule of one machine). burhan upgrade --apply rewrites it to these lines:\n${lines}`);
+    // A rule no line of the block can override is named whether or not the block needs a rewrite, as setup names it: the lines it would be rewritten to do not reach that rule.
+    if (shared.stillIgnored.length > 0 && !(rootText === null && block.length > 0)) {
+      const after = shared.stillRules.some((r) => r.source === '.gitignore');
+      const below = shared.stillRules.some((r) => r.source !== '.gitignore' && !r.source.startsWith('../'));
+      add('warn', "git still ignores these setup files because of a rule that no line of burhan's can override."
+        + (after ? ' A line of yours after the block: change it, or move the block to the end of the file (burhan upgrade --apply keeps its lines right but never moves it).' : '')
+        + (below ? ' A .gitignore in a folder below, which git reads after the root one: change the rule in that file.' : '')
+        + `\n${privateRuleLines(shared.stillRules).join('\n')}\nThe files:\n${listedFiles(shared.stillIgnored)}`);
+    }
+    if (shared.privateRules.length > 0) add('warn', privateRulesText(shared.privateRules));
   }
 
   // ---- work items: a shared number is a warning (the full id stays unique); nothing is said when no number is shared

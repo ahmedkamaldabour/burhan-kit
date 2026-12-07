@@ -1,6 +1,6 @@
 import { BurhanError } from './errors.js';
 
-/** burhan's block in the project's root `.gitignore`: a start line, the exact negate lines `ignoredCommittedSetupFiles` computes, an end line. The person's own lines are never changed or reordered. */
+/** burhan's block in the project's root `.gitignore`: a start line, the exact lines `sharedIgnore` works out from the project's own .gitignore files, an end line. The person's own lines are never changed or reordered. */
 export const BLOCK_START = '# burhan:start — managed by burhan: do not edit; burhan upgrade --apply keeps it right and burhan uninstall --apply removes it';
 export const BLOCK_END = '# burhan:end';
 const isStart = (line: string): boolean => line.replace(/\r$/, '').startsWith('# burhan:start');
@@ -18,6 +18,9 @@ function findBlock(file: string, lines: string[]): { start: number; end: number 
   return { start: starts[0]!, end: ends[0]! };
 }
 
+/** Where the block sits in the text (0-based indexes of its start and end lines), or null when there is none. */
+export const blockSpan = (file: string, text: string): { start: number; end: number } | null => findBlock(file, text.split('\n'));
+
 /** The lines inside the block, or [] when there is none. */
 export function blockLinesOf(file: string, text: string): string[] {
   const lines = text.split('\n');
@@ -25,22 +28,21 @@ export function blockLinesOf(file: string, text: string): string[] {
   return at === null ? [] : lines.slice(at.start + 1, at.end).map((l) => l.replace(/\r$/, ''));
 }
 
-/** `needed` are the lines git still needs (computed with the block already in the file, so a second run needs none): the block gets those it lacks, in order, after the lines it has; a text with no block gets
- *  one at its end, after a line end it lacks. null: nothing to change (no line is needed, or every one is in the block already). */
-export function withBlock(file: string, text: string, needed: readonly string[]): string | null {
-  const lines = text.split('\n');
-  const at = findBlock(file, lines);
+/** The text with burhan's block holding exactly `lines`, in that order. An existing block keeps its place and its two marker lines, and only what is between them changes; a text with no block gets one at its end,
+ *  after a line end it lacks; no line removes the block, its marker lines included. Every line outside the block stays as it was, byte for byte, and the block uses the text's own line end. null: nothing changes. */
+export function withBlockAs(file: string, text: string, lines: readonly string[]): string | null {
+  const all = text.split('\n');
+  const at = findBlock(file, all);
   const eol = eolOf(text);
   if (at === null) {
-    if (needed.length === 0) return null;
+    if (lines.length === 0) return null;
     const head = text === '' || text.endsWith('\n') ? text : `${text}${eol}`;
-    return `${head}${[BLOCK_START, ...needed, BLOCK_END].map((l) => `${l}${eol}`).join('')}`;
+    return `${head}${[BLOCK_START, ...lines, BLOCK_END].map((l) => `${l}${eol}`).join('')}`;
   }
-  const have = lines.slice(at.start + 1, at.end).map((l) => l.replace(/\r$/, ''));
-  const more = needed.filter((l, i) => !have.includes(l) && needed.indexOf(l) === i);
-  if (more.length === 0) return null;
-  lines.splice(at.end, 0, ...more.map((l) => (eol === '\r\n' ? `${l}\r` : l)));
-  return lines.join('\n');
+  const next = lines.length === 0
+    ? [...all.slice(0, at.start), ...all.slice(at.end + 1)].join('\n')
+    : [...all.slice(0, at.start + 1), ...lines.map((l) => (eol === '\r\n' ? `${l}\r` : l)), ...all.slice(at.end)].join('\n');
+  return next === text ? null : next;
 }
 
 /** The text without the block (its two marker lines and what is between them); null when there is none. Everything else, in the same order, byte for byte. */

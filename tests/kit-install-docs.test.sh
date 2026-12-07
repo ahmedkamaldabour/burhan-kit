@@ -48,5 +48,15 @@ check "configuration: the old claim that the root .gitignore is never changed is
 check "configuration: /kit/ is a rule of .burhan/.gitignore" "$cfg" has '`/discovery/` and `/kit/` rules'
 check "English handbook: the root .gitignore gets one marked block" "$(cat handbook/en/handbook.html)" has 'add one marked block to your root <code>.gitignore</code>'
 check "Arabic handbook: the root .gitignore gets one marked block" "$(cat handbook/handbook.html)" has 'بلوك واحد معلَّم في الـ <code>.gitignore</code>'
+# 030: the block comes from the .gitignore files the project commits; a rule of one machine is named, never written; upgrade rewrites an old block.
+check "configuration: the block comes from the committed .gitignore files" "$cfg" has 'The block is worked out from the `.gitignore` files the project commits (the root one and those in folders), with the block itself taken out.'
+check "configuration: a rule of one machine never reaches the block" "$cfg" has '(`.git/info/exclude`, the global excludes file, a `core.excludesFile` in `.git/config`) never reaches it'
+check "configuration: the block only un-hides inside .burhan/" "$cfg" has 'The block only un-hides inside `.burhan/`, so `PROJECT.md` and `context/` stay committable'
+check "configuration: upgrade rewrites an old block" "$cfg" has '`upgrade --apply` rewrites a block that is not the one these files call for'
+check "English README: a rule of one machine never reaches the block" "$(cat "$EN")" has 'a rule that lives on your machine alone (`.git/info/exclude`, your global excludes file) never reaches the block'
+check "Arabic README: a rule of one machine never reaches the block" "$(cat "$AR")" has 'قاعدة موجودة على جهازك لوحدك (`.git/info/exclude` أو ملف الـ excludes العام بتاعك) عمرها ما بتوصل للبلوك'
+check "features: a rule of one machine is named, never written" "$(cat docs/features.md)" has 'a rule on one machine, such as `.git/info/exclude`, is named by `doctor` and never written'
+check "English handbook: a rule of one machine is named, never written" "$(cat handbook/en/handbook.html)" has 'is named by <code>doctor</code> and never written, and <code>upgrade</code> rewrites an older block'
+check "Arabic handbook: a rule of one machine is named, never written" "$(cat handbook/handbook.html)" has '<code>doctor</code> بيسمّيها وعمرها ما بتتكتب، و<code>upgrade</code> بيعيد كتابة بلوك قديم'
 
 t_summary

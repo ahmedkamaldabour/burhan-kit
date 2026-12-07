@@ -4,8 +4,8 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { runChecks, type Probe } from '../src/lib/doctor.js';
-import { applySetup, ignoredCommittedSetupFiles, planSetup, renderSummary, type SetupAnswers } from '../src/lib/setup/engine.js';
-import { BLOCK_END, BLOCK_START } from '../src/lib/root-gitignore.js';
+import { applySetup, planSetup, renderSummary, sharedIgnore, type SetupAnswers } from '../src/lib/setup/engine.js';
+import { BLOCK_END, BLOCK_START, blockLinesOf } from '../src/lib/root-gitignore.js';
 import { PHASES, skillName } from '../src/hooks/core/skill-table.mjs';
 import { tmpDir } from './helpers.js';
 
@@ -35,8 +35,8 @@ test('one scoped ignore writer keeps kit, config and memory trackable and privat
     assert.equal(spawnSync('git', ['check-ignore', '--quiet', '--', `.burhan/${rel}`], { cwd: target }).status, 0, rel);
   for (const rel of ['WORKFLOW.md', 'workflow.config', 'PROJECT.md', 'context/stack.md'])
     assert.equal(spawnSync('git', ['check-ignore', '--quiet', '--', `.burhan/${rel}`], { cwd: target }).status, 1, rel);
-  assert.deepEqual(ignoredCommittedSetupFiles(target), []);
-  assert.deepEqual(ignoredCommittedSetupFiles(target, planSetup(target, selected, home).files), []);
+  assert.deepEqual(sharedIgnore(target).block, []);
+  assert.deepEqual(sharedIgnore(target, planSetup(target, selected, home).files).block, []);
   const user = '# keep my rules\r\n/cache/\r\n/local/\r\n';
   writeFileSync(ignore, user);
   applySetup(planSetup(target, selected, home));
@@ -69,7 +69,8 @@ test('AC-18 (023: burhan writes the lines itself): ignored committed setup files
   applySetup(planSetup(target, answers, home));
   const written = readFileSync(join(target, '.gitignore'), 'utf8');
   assert.equal(written, `${hidden}${BLOCK_START}\n${summaries[0]!.join('\n')}\n${BLOCK_END}\n`, 'the person\'s lines first, then the block with exactly the lines the summary listed');
-  assert.deepEqual(ignoredCommittedSetupFiles(target), [], 'git ignores none of burhan\'s files now');
+  assert.deepEqual(sharedIgnore(target).stillIgnored, [], 'git ignores none of burhan\'s files now');
+  assert.deepEqual(blockLinesOf('.gitignore', written), sharedIgnore(target).block, 'and the block is the one the shared rules call for');
   assert.deepEqual(runChecks(target, probe).filter((check) => check.status === 'warn').flatMap((check) => ignoredLines(check.text)), [], 'doctor has nothing to say');
   writeFileSync(join(target, '.gitignore'), hidden);
   const doctorWarnings = runChecks(target, probe).filter((check) => check.status === 'warn').flatMap((check) => ignoredLines(check.text));
@@ -90,7 +91,8 @@ test('AC-18: printed lines unignore planned kit files in a fresh repo', () => {
   const target = repo(hidden);
   const plan = planSetup(target, answers, home);
   const lines = ignoredLines(renderSummary(plan, 'en'));
-  assert.ok(lines.includes('!/.burhan/WORKFLOW.md'), 'summary includes a kit file from a directory not yet in the target');
+  assert.ok(lines.includes('!/.burhan/'), 'summary un-hides .burhan/, a directory not yet in the target');
+  assert.deepEqual(lines.filter((line) => line.startsWith('/.burhan')), [], 'and hides nothing inside it');
   assert.deepEqual(lines.filter((line) => line.startsWith('!/.codex') || line.startsWith('/.codex')),
     ['!/.codex/', '/.codex/*', '!/.codex/hooks.json'], 'the ignored .codex parent is opened before its file');
 

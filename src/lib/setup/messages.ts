@@ -1,5 +1,6 @@
 import type { Agent } from '../bootstrap.js';
 import type { ExistingHook } from '../hooks-merge.js';
+import type { HiddenFolder } from '../committed-files.js';
 
 export type Lang = 'en' | 'ar';
 export interface Option { value: string; label: string; hint?: string }
@@ -94,10 +95,20 @@ export interface Messages {
   kitInstall(cmd: string): string[];
   /** The first line of the summary when the install step will run: what burhan installs, and the exact command. */
   kitStep(kind: 'package' | 'private' | 'update', cmd: string): string;
-  /** What burhan will add to the root .gitignore (the lines of its block) because git ignores files burhan installs. */
+  /** What burhan will write in the root .gitignore (the lines of its block) because the project's own .gitignore files hide files burhan installs. */
   rootGitignoreBlock(lines: readonly string[]): string[];
-  /** Files git ignores that burhan could not fix: with no root .gitignore to add to, or with its block there and a later rule of the person ignoring them again. */
-  ignoredCommittedFiles(lines: readonly string[], hasRootGitignore: boolean): string[];
+  /** burhan will remove its block from the root .gitignore: the project's own .gitignore files hide none of the files burhan installs. */
+  rootGitignoreRemoved: string;
+  /** git could not say which files it ignores, so the root .gitignore is left as it is; `problem` is git's reason. */
+  ignoreNotChecked(problem: string): string;
+  /** The rules of this machine only that hide files burhan installs (`privateRuleLines`): named, never written. */
+  privateIgnoreRules(lines: readonly string[]): string[];
+  /** No .gitignore in the project's folder while rules above it hide files burhan installs: `rules` name them (file, line, rule), `lines` are the block's lines; `hint`, when one file above holds every such rule: how the lines would have to be written there. */
+  noRootGitignore(rules: readonly string[], lines: readonly string[], hint: { file: string; from: string; example: string; line: string } | null): string[];
+  /** A .gitignore above the project hides the project's folder (or a folder above it), so git reads no line inside it and burhan writes no block: the rule, and that it is changed in its own file; `fix`: two lines that can take the rule's place, or null. */
+  hiddenFolder(h: HiddenFolder, fix: readonly [string, string] | null): string[];
+  /** Files git still ignores because of rules burhan cannot override: `rules` name them, `files` are the files; `after`: a line of the person's after the block; `below`: a .gitignore in a folder below. */
+  stillIgnoredFiles(rules: readonly string[], files: readonly string[], after: boolean, below: boolean): string[];
   outsideWrites(paths: readonly { rel: string; real: string }[], allowed: boolean): string[];
   existingHooks(hooks: readonly ExistingHook[]): string[];
   wizard: {
@@ -200,10 +211,20 @@ const en: Messages = {
     ...(agents.includes('claude') ? ['  Claude Code — type: /burhan:onboard'] : []),
     ...(agents.includes('codex') ? ['  Codex — say: Follow .burhan/commands/onboard.md'] : []),
   ],
-  rootGitignoreBlock: (lines) => ['burhan will add this block to your .gitignore, because git ignores some files burhan installs and a teammate who pulls would not get them. The rest of your file is not touched:', ...lines.map((l) => `  ${l}`)],
-  ignoredCommittedFiles: (lines, hasRootGitignore) => [hasRootGitignore
-    ? 'Warning: git still ignores these files burhan installs, although burhan’s block is in .gitignore: a rule of yours after the block ignores them again. Move the block to the end of the file, or change that rule; these are the lines the block needs:'
-    : 'Warning: git ignores these files burhan installs, and this project has no root .gitignore for burhan to add to (burhan never creates one). Add these exact lines to the file that ignores them:', ...lines],
+  rootGitignoreBlock: (lines) => ['burhan will write this block in your .gitignore, because the project’s own .gitignore files hide some files burhan installs and a teammate who pulls would not get them. The rest of your file is not touched:', ...lines.map((l) => `  ${l}`)],
+  rootGitignoreRemoved: 'burhan will remove its block from your .gitignore: the project’s own .gitignore files hide none of the files burhan installs. The rest of your file is not touched.',
+  ignoreNotChecked: (problem) => `Warning: burhan could not check which of its files git ignores, so it will leave .gitignore as it is: ${problem}`,
+  privateIgnoreRules: (lines) => ['Note: on this machine only, git hides files burhan installs because of these rules outside the project’s .gitignore files. burhan writes nothing for them in the shared .gitignore; to see the files here, change these lines of yours:', ...lines.map((l) => `  ${l}`)],
+  noRootGitignore: (rules, lines, hint) => ['Warning: git ignores files burhan installs because of these rules, and no .gitignore sits in this project’s own folder to hold burhan’s block (burhan never creates one):', ...rules.map((l) => `  ${l}`),
+    `The lines below work only from a .gitignore in this project's folder: create an empty one there, then burhan upgrade --apply writes them in it as its block.${hint === null ? '' : ` Copied as they are into ${hint.file} they do nothing; there each path needs ${hint.from} in front (${hint.example} for ${hint.line}), below its rule.`}`, ...lines],
+  hiddenFolder: (h, fix) => [h.project ? 'Warning: git ignores this project’s whole folder because of this rule in a .gitignore above it:' : `Warning: git ignores the folder ${h.folder}/ above this project because of this rule in a .gitignore above it:`,
+    `  ${h.source}:${h.line}: ${h.pattern}`,
+    'git reads no .gitignore under a folder it ignores, so nothing inside this project can bring back the files burhan installs, and burhan will not write its block.',
+    `Change that rule in ${h.source}${fix === null ? ', so that git no longer ignores that folder itself' : `: for example, put ${fix[0]} and ${fix[1]} in place of ${h.pattern}, which keeps the folder’s other files hidden and lets git read this project’s .gitignore`}.`],
+  stillIgnoredFiles: (rules, files, after, below) => ['Warning: git will still ignore files burhan installs, because of these rules, which no line of burhan’s can override:', ...rules.map((l) => `  ${l}`),
+    ...(after ? ['A line of yours sits after the block: edit it, or put the block at the very end of the file.'] : []),
+    ...(below ? ['A .gitignore in a folder below is read after the root one, so only an edit in it helps.'] : []),
+    'The files:', ...files],
   outsideWrites: (paths, allowed) => ['Warning: writing these would change files outside this project (they are links that lead out of it):', ...paths.map((path) => `  ${path.rel} → ${path.real} — outside this project`), allowed ? '  They will be written because of --allow-outside-links.' : '  setup will refuse to write them, and change nothing, unless you pass --allow-outside-links.'],
   existingHooks: (hooks) => [
     'Your existing hooks',
@@ -330,10 +351,20 @@ const ar: Messages = {
     ...(agents.includes('claude') ? ['  Claude Code — اكتب: /burhan:onboard'] : []),
     ...(agents.includes('codex') ? ['  Codex — قول: اتبع .burhan/commands/onboard.md'] : []),
   ],
-  rootGitignoreBlock: (lines) => ['burhan هيضيف البلوك ده في .gitignore بتاعك، لأن git مخبّي ملفات burhan بيسطّبها وزميل بيعمل pull مش هياخدها. باقي الملف ماتلمّسش:', ...lines.map((l) => `  ${l}`)],
-  ignoredCommittedFiles: (lines, hasRootGitignore) => [hasRootGitignore
-    ? 'تحذير: git لسه مخبّي الملفات دي اللي burhan بيسطّبها، مع إن بلوك burhan موجود في .gitignore: قاعدة بتاعتك بعد البلوك بتخبّيها تاني. انقل البلوك لآخر الملف، أو غيّر القاعدة دي؛ دي السطور اللي البلوك محتاجها:'
-    : 'تحذير: git مخبّي الملفات دي اللي burhan بيسطّبها، والمشروع مفيهوش .gitignore في الجذر عشان burhan يضيف فيه (burhan عمره ما بيعمل واحد). ضيف السطور دي زي ما هي في الملف اللي بيخبّيها:', ...lines],
+  rootGitignoreBlock: (lines) => ['burhan هيكتب البلوك ده في .gitignore بتاعك، لأن ملفات .gitignore بتاعة المشروع نفسه مخبّية ملفات burhan بيسطّبها وزميل بيعمل pull مش هياخدها. باقي الملف ماتلمّسش:', ...lines.map((l) => `  ${l}`)],
+  rootGitignoreRemoved: 'burhan هيشيل البلوك بتاعه من .gitignore بتاعك: ملفات .gitignore بتاعة المشروع نفسه مش مخبّية ولا ملف من اللي burhan بيسطّبها. باقي الملف ماتلمّسش.',
+  ignoreNotChecked: (problem) => `تحذير: burhan ماقدرش يعرف git مخبّي أنهي ملفات من ملفاته، فهيسيب .gitignore زي ما هو: ${problem}`,
+  privateIgnoreRules: (lines) => ['ملحوظة: على الجهاز ده بس، git مخبّي ملفات burhan بيسطّبها بسبب القواعد دي اللي برّه ملفات .gitignore بتاعة المشروع. burhan مابيكتبش حاجة عشانها في الـ .gitignore المشترك؛ ولو عايز تشوف الملفات هنا، غيّر السطور دي بتاعتك:', ...lines.map((l) => `  ${l}`)],
+  noRootGitignore: (rules, lines, hint) => ['تحذير: git مخبّي ملفات burhan بيسطّبها بسبب القواعد دي، والمشروع مفيهوش .gitignore في فولدره هو عشان burhan يحط فيه البلوك بتاعه (burhan عمره ما بيعمل واحد):', ...rules.map((l) => `  ${l}`),
+    `السطور اللي تحت دي بتشتغل من .gitignore في فولدر المشروع ده بس: اعمل هناك ملف فاضي، وبعدين burhan upgrade --apply هيكتبها فيه كبلوك بتاعه.${hint === null ? '' : ` لو نسختها زي ما هي في ${hint.file} مش هتعمل حاجة؛ هناك كل مسار محتاج ${hint.from} قدّامه (${hint.example} بدل ${hint.line})، وتحت القاعدة بتاعته.`}`, ...lines],
+  hiddenFolder: (h, fix) => [h.project ? 'تحذير: git مخبّي فولدر المشروع ده كله بسبب القاعدة دي في .gitignore فوقه:' : `تحذير: git مخبّي الفولدر ${h.folder}/ اللي فوق المشروع ده بسبب القاعدة دي في .gitignore فوقه:`,
+    `  ${h.source}:${h.line}: ${h.pattern}`,
+    'git مابيقراش أي .gitignore جوّه فولدر هو مخبّيه، فمفيش حاجة جوّه المشروع تقدر ترجّع الملفات اللي burhan بيسطّبها، وburhan مش هيكتب البلوك بتاعه.',
+    `غيّر القاعدة دي في ${h.source}${fix === null ? '، عشان git مايخبّيش الفولدر ده نفسه.' : `: مثلًا حط ${fix[0]} و${fix[1]} مكان ${h.pattern}، فباقي ملفات الفولدر تفضل مخبّية وgit يقرا .gitignore بتاع المشروع ده.`}`],
+  stillIgnoredFiles: (rules, files, after, below) => ['تحذير: git هيفضل مخبّي ملفات burhan بيسطّبها، بسبب القواعد دي اللي مفيش سطر من سطور burhan يقدر يغلبها:', ...rules.map((l) => `  ${l}`),
+    ...(after ? ['سطر بتاعك بعد البلوك: غيّره، أو انقل البلوك لآخر الملف.'] : []),
+    ...(below ? ['ملف .gitignore في فولدر تحت بيتقري بعد اللي في الجذر: غيّر القاعدة اللي فيه.'] : []),
+    'الملفات:', ...files],
   outsideWrites: (paths, allowed) => ['تحذير: الكتابة في الملفات دي هتغيّر ملفات برّه المشروع (دي links بتودّي لبرّه):', ...paths.map((path) => `  ${path.rel} → ${path.real} — دي برّه المشروع`), allowed ? '  هتتكتب بسبب --allow-outside-links.' : '  setup هيرفض يكتبها وميغيّرش حاجة إلا لو مررت --allow-outside-links.'],
   existingHooks: (hooks) => [
     'الـ hooks اللي عندك',

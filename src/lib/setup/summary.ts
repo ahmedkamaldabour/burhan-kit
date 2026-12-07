@@ -4,7 +4,8 @@ import type { Agent } from '../bootstrap.js';
 import { setupOutside, type PlannedFile } from '../install.js';
 import { parseConfig } from '../config.js';
 import { messages, type Messages } from './messages.js';
-import { ignoredCommittedSetupFiles, type SetupPlan } from './engine.js';
+import type { SetupPlan } from './engine.js';
+import { aboveHint, hiddenFolderFix, listedFiles, privateRuleLines } from '../committed-files.js';
 
 const AGENT_OF: Record<string, string> = { 'CLAUDE.md': 'claude', 'AGENTS.md': 'codex', '.claude/settings.json': 'claude', '.codex/hooks.json': 'codex' };
 
@@ -67,11 +68,18 @@ export function renderSummary(p: SetupPlan, lang: 'en' | 'ar', allowOutside = fa
     `  ${m.check(cfg.WF_STACK_SETUP === 'pending', cfg.WF_CHECK_CMD || 'none')}`);
   out.push(`  ${skillsLine(lang)}`);
   if (p.existingHooks.length) out.push('', ...m.existingHooks(p.existingHooks));
-  if (p.install.rootIgnore !== null) out.push('', ...m.rootGitignoreBlock(p.install.rootIgnore));
-  else {
-    const ignored = ignoredCommittedSetupFiles(p.install.target, p.files);
-    if (ignored.length) out.push('', ...m.ignoredCommittedFiles(ignored, existsSync(join(p.install.target, '.gitignore'))));
+  const { rootIgnore, shared } = p.install;
+  const hasRoot = existsSync(join(p.install.target, '.gitignore'));
+  if (rootIgnore !== null) out.push('', ...(rootIgnore.length > 0 ? m.rootGitignoreBlock(rootIgnore) : [m.rootGitignoreRemoved]));
+  if (shared.problem !== null) out.push('', m.ignoreNotChecked(shared.problem));
+  else if (shared.hiddenFolder !== null) out.push('', ...m.hiddenFolder(shared.hiddenFolder, hiddenFolderFix(shared.hiddenFolder)));
+  else if (!hasRoot && shared.block!.length > 0) out.push('', ...m.noRootGitignore(privateRuleLines(shared.hidingRules), shared.block!, aboveHint(shared.hidingRules, shared.block!)));
+  else if (shared.stillIgnored.length > 0) {
+    const after = shared.stillRules.some((r) => r.source === '.gitignore');
+    const below = shared.stillRules.some((r) => r.source !== '.gitignore' && !r.source.startsWith('../'));
+    out.push('', ...m.stillIgnoredFiles(privateRuleLines(shared.stillRules), listedFiles(shared.stillIgnored).split('\n'), after, below));
   }
+  if (shared.privateRules.length > 0) out.push('', ...m.privateIgnoreRules(privateRuleLines(shared.privateRules)));
   const outside = setupOutside(p.install);
   if (outside.length) out.push('', ...m.outsideWrites(outside, allowOutside));
   out.push('', m.changeUndo, outside.length ? m.nothingCommittedOutside(allowOutside) : m.nothingCommitted);

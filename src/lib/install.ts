@@ -9,9 +9,9 @@ import { BurhanError } from './errors.js';
 import { isWritable, putFile, realTarget, replaceDir, resolveWritePath } from './fs-safe.js';
 import { agentInstalled, burhanHookKeys, mergeHooks, validHooksFile, type Settings } from './hooks-merge.js';
 import { kitDir, nodeHooksDir, readVersion } from './kit.js';
-import { ignoredCommittedSetupFiles } from './committed-files.js';
+import { hiddenFolderText, privateRulesText, sharedIgnore, type SharedIgnore } from './committed-files.js';
 import { kitRowFor, planKitStep, type KitOption, type KitStep } from './kit-install.js';
-import { BLOCK_END, BLOCK_START, blockLinesOf, withBlock } from './root-gitignore.js';
+import { BLOCK_END, BLOCK_START, withBlockAs } from './root-gitignore.js';
 import { PHASES, skillName } from '../hooks/core/skill-table.mjs';
 
 /** The Kit command row of bindings.md names how this project runs the kit CLI. */
@@ -82,7 +82,8 @@ export interface OutsideFile { rel: string; real: string }
 export interface InstallPlan { version: string; target: string; blocked: string[]; outside: OutsideFile[]; steps: { say: string; run?: () => void }[]; files: PlannedFile[]; agents: Agent[];
   /** The step that installs the kit; it runs first, before every write, and a failure stops there. null: nothing to install. */ kit: KitStep | null;
   /** The Kit command row of bindings.md this project gets. */ kitRow: string;
-  /** The lines of burhan's block in the root `.gitignore` after this plan (it adds to the block or makes it); null: the root `.gitignore` needs no change. */ rootIgnore: string[] | null }
+  /** The lines of burhan's block in the root `.gitignore` after this plan ([]: the plan removes the block); null: the root `.gitignore` needs no change. */ rootIgnore: string[] | null;
+  /** What the project's own .gitignore files say about the files burhan installs, and the rules of this machine only (shown, never written). */ shared: SharedIgnore }
 
 /** Every path whose write would land outside the project, as the kernel resolves it (a link to a file, links in parent folders, a dangling
  *  link, a loop). Several files of one folder that land in one other folder are reported once, as the folder. */
@@ -340,29 +341,33 @@ export function planInstall(o: InstallOptions): InstallPlan {
       try { mkdirSync(dirname(stateAbs), { recursive: true }); writeFileSync(stateAbs, STATE_TEXT, { flag: 'wx' }); } catch (e) { if (!['EEXIST', 'EACCES', 'EPERM', 'EROFS'].includes((e as NodeJS.ErrnoException).code ?? '')) throw e; }
     });
   }
-  // The project's root .gitignore: when it makes git ignore files burhan installs, burhan adds the lines that keep them to ONE block between its own markers (shown here, written with --apply, removed by uninstall).
-  // The lines come from `ignoredCommittedSetupFiles` and nowhere else; the person's own lines are never changed. No root .gitignore, no git work tree, or nothing ignored: nothing is written.
+  // The project's root .gitignore: burhan's ONE block between its own markers holds exactly the lines the project's own .gitignore files call for (`sharedIgnore`, worked out with the block taken out),
+  // never a rule of this machine only: an old block is rewritten, a block no longer needed is removed (shown here, written with --apply, removed by uninstall). The person's own lines are never changed.
+  // No root .gitignore, nothing hidden, git could not answer, or a .gitignore above hides the project's folder (git reads no line inside it): nothing is written. No git work tree: .gitignore is not even read.
   let rootIgnore: string[] | null = null;
+  const shared = sharedIgnore(target, files);
   const rootGi = join(target, '.gitignore');
-  if (existsSync(rootGi) && statSync(rootGi).isFile()) {
-    const raw = readFileSync(rootGi);
-    const text = raw.toString('utf8');
-    if (!Buffer.from(text, 'utf8').equals(raw)) step('NOTE: .gitignore is not valid UTF-8, so burhan did not add its block to it (fix the file, then run the command again)');
-    else {
-      const next = withBlock('.gitignore', text, ignoredCommittedSetupFiles(target, files));
-      if (next !== null) {
-        rootIgnore = blockLinesOf('.gitignore', next);
-        files.push({ rel: '.gitignore', existed: true, action: 'modify', kind: 'rootignore' });
-        step(`.gitignore ← burhan's block (git ignores files burhan installs; your own lines stay as they are):\n${[BLOCK_START, ...rootIgnore, BLOCK_END].map((l) => `      ${l}`).join('\n')}`, () => putFile(rootGi, next));
-        if (!isWritable(rootGi)) blocked.push(`${rootGi} is not writable`);
-        for (const f of outsideLandings(target, [{ rel: '.gitignore', abs: rootGi }])) if (!outside.some((o) => o.rel === f.rel)) outside.push(f);
-      }
+  if (shared.outsideGit) { /* burhan writes nothing in .gitignore outside a git work tree, so it does not read it either */ }
+  else if (shared.problem !== null) step(`NOTE: burhan could not check which of its files git ignores, so it left .gitignore as it is: ${shared.problem}`);
+  else if (shared.hiddenFolder !== null) step(`NOTE: ${hiddenFolderText(shared.hiddenFolder).replaceAll('\n', '\n      ')}`);
+  else if (existsSync(rootGi) && statSync(rootGi).isFile()) {
+    const block = shared.block!;
+    const next = withBlockAs('.gitignore', readFileSync(rootGi, 'utf8'), block);
+    if (next !== null) {
+      rootIgnore = block;
+      files.push({ rel: '.gitignore', existed: true, action: 'modify', kind: 'rootignore' });
+      step(block.length > 0
+        ? `.gitignore ← burhan's block (the project's own .gitignore files hide files burhan installs; your own lines stay as they are):\n${[BLOCK_START, ...block, BLOCK_END].map((l) => `      ${l}`).join('\n')}`
+        : ".gitignore ← burhan's block removed (the project's own .gitignore files hide none of the files burhan installs; your own lines stay as they are)", () => putFile(rootGi, next));
+      if (!isWritable(rootGi)) blocked.push(`${rootGi} is not writable`);
+      for (const f of outsideLandings(target, [{ rel: '.gitignore', abs: rootGi }])) if (!outside.some((o) => o.rel === f.rel)) outside.push(f);
     }
   }
+  if (shared.privateRules.length > 0) step(`NOTE: ${privateRulesText(shared.privateRules).replaceAll('\n', '\n      ')}`);
   const problem = nodeRuntimeProblem();
   if (problem) step(`NOTE: the hooks run on Node ≥ 22 — ${problem}. Install a current Node and put it first on PATH: the agent runs the \`node\` it finds there.`);
 
-  return { version, target, blocked, outside, steps, files, agents, kit: kitStep, kitRow, rootIgnore };
+  return { version, target, blocked, outside, steps, files, agents, kit: kitStep, kitRow, rootIgnore, shared };
 }
 
 const DEFAULT_STATE = '.burhan/local/PROGRESS.md';
