@@ -22,4 +22,5 @@ test('autopilot lists eleven forms, and plan and resume answer --help with their
   assert.doesNotMatch(resume.out, /autopilot (start|plan)/);
   const start = await cli(dir, ['autopilot', 'start', '--help']);
   assert.match(start.out, /the agent never runs it/, 'start stays the owner\'s alone');
+  assert.match(start.out, /it is refused when stdin or stdout is not a terminal/, 'either one not a terminal refuses the start (QC finding 12)');
 });

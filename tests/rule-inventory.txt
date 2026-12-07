@@ -309,3 +309,9 @@ R307|phases/autopilot.md|The agent may run `plan` and `resume`; `start` is the o
 R308|phases/autopilot.md|The agent waits for nothing: it never reads a pull request's checks
 R309|phases/autopilot.md|then `burhan autopilot push <run id>`, so finished work is on the remote if the session ends
 R310|phases/stage-story.md|Ask every question the repository cannot answer, however many there are
+R311|phases/enforcement.md|each `approve`, `finding decide` and `deviation resolve` the turn ran with `--by`
+R312|phases/enforcement.md|a turn with the patch routing line that changed more than one code file
+R313|phases/enforcement.md|refuses to run when stdin or stdout is not a terminal
+R314|phases/autopilot.md|`start` refuses when stdin or stdout is not a terminal
+R315|phases/enforcement.md|prints the first lines of `burhan guide` for the session's item
+R316|phases/enforcement.md|after a compaction (Claude Code) it forgets which skills the session used

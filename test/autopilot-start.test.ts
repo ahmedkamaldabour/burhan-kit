@@ -4,9 +4,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { scrub } from '../src/lib/autopilot-git.js';
 import { cli, itemDir, planFile, projectWithItem, read, setPlanStatus, storyFile, write } from './item-fixture.js';
-import { addItem, editRun, git, gitProject, OWNER, passQc, realCommit, runDirOf, runFile, startRun } from './autopilot-fixture.js';
+import { addItem, AT_TERMINAL, editRun, git, gitProject, OWNER, passQc, realCommit, runDirOf, runFile, startRun } from './autopilot-fixture.js';
 
-const start = (dir: string, ...args: string[]) => cli(dir, ['autopilot', 'start', ...args]);
+const start = (dir: string, ...args: string[]) => cli(dir, ['autopilot', 'start', ...args], AT_TERMINAL);
 const branch = (dir: string): string => git(dir, 'rev-parse', '--abbrev-ref', 'HEAD');
 const record = (dir: string, id = 'run-one'): Record<string, any> => JSON.parse(read(runFile(dir, id))) as Record<string, any>;
 

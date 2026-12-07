@@ -32,13 +32,17 @@ const COMMANDS = [
   'burhan finding discover foo --by dev-dabour',
 ];
 
-test('an approve, a deviation resolve, a finding decide (one or many) and a finding discover run by the agent are not reported at turn end, whatever the owner wrote (AC-08)', async () => {
+// Item 032 (owner 2026-12-05, Q-1 a): an approve, a deviation resolve and a finding decide run with --by are named at turn end again, by the command alone,
+// with no word list; the removed wording of 2026-11-23 stays gone, and a finding discover is not named.
+test('an approve, a deviation resolve and a finding decide (one or many) run with --by are named whatever the owner wrote, with no word list; a finding discover is not (AC-08, item 032 AC-02)', async () => {
   const c = await setup();
   for (const said of ['continue with the build', 'yes', 'موافق', 'ايوة', 'all recommendations', 'no']) {
     await prompt(c, said);
     for (const cmd of COMMANDS) {
       const out = await audit(c, [cmd]);
       assert.doesNotMatch(out, /APPROVAL|FINDING DECISION|approval wording|decision wording|agent-run/, `${said} / ${cmd}`);
+      if (cmd.includes('finding discover')) assert.doesNotMatch(out, /OWNER DECISION/, `${said} / ${cmd}`);
+      else assert.match(out, /OWNER DECISION: this turn ran `burhan (approve (plan|story|qc)|deviation resolve|finding decide)` for foo with --by dev-dabour\./, `${said} / ${cmd}`);
     }
   }
 });

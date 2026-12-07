@@ -96,7 +96,8 @@ export function prepareClaude(stdin: string, env: NodeJS.ProcessEnv): StopWindow
     const tool = j(() => payload.tool_name);
     const plain = (event: string): StopWindow => ({ ...none, event });
     switch (j(() => payload.hook_event_name)) {
-      case 'SessionStart': return plain(encoded(base('session_start', payload, env)));
+      // A start after a compaction carries `source: compact` (the core then forgets the session's skill memory); any other start keeps the event as it was.
+      case 'SessionStart': return plain(encoded({ ...base('session_start', payload, env), ...(j(() => payload.source) === 'compact' ? { source: 'compact' } : {}) }));
       case 'UserPromptSubmit': {
         const event = base('prompt', payload, env);
         event.prompt = alt(payload.prompt, '');

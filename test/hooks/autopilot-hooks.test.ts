@@ -120,6 +120,45 @@ test('a turn that ran `burhan autopilot start` is told so, once, whoever typed i
   for (const cmd of ['burhan autopilot status', 'git commit -m "burhan autopilot start"', "echo 'burhan autopilot start'", 'burhan item list']) assert.doesNotMatch(await audit(c, [cmd]), /AUTOPILOT/, cmd);
 });
 
+test('a start run through a shell -c, a shell fed a here-document, or script -c (a pseudo-terminal) is reported too; a mention inside them is not (review finding 8)', async () => {
+  const c = await setup(false);
+  for (const cmd of [
+    'script -qec "burhan autopilot start --by dev-dabour --stories foo" /dev/null',
+    "script -q -c 'node dist/cli.js autopilot start --by dev-dabour --stories foo'",
+    'script -e -c "npx burhan-kit autopilot start --by dev-dabour --stories foo" log.txt',
+    'script --command "burhan autopilot start --by dev-dabour --stories foo" /dev/null',
+    'bash -c "burhan autopilot start --by dev-dabour --stories foo"',
+    "sh -c 'cd app && burhan autopilot start --by dev-dabour --stories foo'",
+    'zsh -lc "burhan autopilot start --by dev-dabour --stories foo"',
+    'bash <<EOF\nburhan autopilot start --by dev-dabour --stories foo\nEOF',
+    "sh -s <<'EOF'\nnode dist/cli.js autopilot start --by dev-dabour --stories foo\nEOF",
+    'bash -c "script -qec \\"burhan autopilot start --by dev-dabour --stories foo\\" /dev/null"',
+  ]) {
+    const out = await audit(c, [cmd]);
+    assert.equal((out.match(/AUTOPILOT START: this turn ran `burhan autopilot start`/g) ?? []).length, 1, cmd);
+  }
+  for (const cmd of [
+    'bash -c "echo \'burhan autopilot start\'"', 'script -q log.txt', 'script -qec "burhan autopilot status" /dev/null', 'bash script.sh -c "burhan autopilot start"',
+    'cat <<EOF\nburhan autopilot start\nEOF', 'bash -c "git commit -m \'burhan autopilot start\'"',
+  ]) assert.doesNotMatch(await audit(c, [cmd]), /AUTOPILOT START/, cmd);
+});
+
+test('a start launched through npx burhan-kit@<version>, timeout, npm exec or pnpm, also inside script -c, and one fed through a pipe or a here-string is reported (QC findings 9 and 11)', async () => {
+  const c = await setup(false);
+  for (const cmd of [
+    'script -qec "npx burhan-kit@0.10.0 autopilot start --by dev-dabour --stories foo" /dev/null',
+    'timeout 60 burhan autopilot start --by dev-dabour --stories foo',
+    'npm exec burhan-kit -- autopilot start --by dev-dabour --stories foo',
+    'pnpm burhan autopilot start --by dev-dabour --stories foo',
+    'cat <<EOF | sh\nburhan autopilot start --by dev-dabour --stories foo\nEOF',
+    'bash <<< "burhan autopilot start --by dev-dabour --stories foo"',
+  ]) {
+    const out = await audit(c, [cmd]);
+    assert.equal((out.match(/AUTOPILOT START: this turn ran `burhan autopilot start`/g) ?? []).length, 1, cmd);
+  }
+  for (const cmd of ['npx eslint autopilot start', 'cat <<EOF | tee x\nburhan autopilot start\nEOF', 'bash <<< "echo burhan autopilot start"']) assert.doesNotMatch(await audit(c, [cmd]), /AUTOPILOT START/, cmd);
+});
+
 test('a run record written by hand is named; the commands that write it are not (AC-06)', async () => {
   const c = await setup(true);
   const out = await audit(c, [], ['.burhan/local/autopilot/run-one/run.json', '.burhan/local/autopilot/run-one/approvals.jsonl']);
@@ -162,13 +201,51 @@ test('a run that ended during this turn still reports a fence break: finished, p
   assert.match(await audit(live, brk), /AUTOPILOT FENCE/, 'a live run still reports');
 });
 
-test('an approval or a decision made with --under is not reported at the turn end, as no agent-run approval is (AC-05)', async () => {
+test('every autopilot report still fires in a turn that also ran timeout --version or another empty form: start, record, fence (QC finding 16, review finding 14)', async () => {
+  const quiet = await setup(false);
+  const live = await setup(true);
+  for (const odd of ['timeout --version', 'timeout --help', 'timeout 5', 'npx', 'pnpm exec', 'bash -c ""', 'script -c ""', '#', 'bash <<EOF\nEOF']) {
+    assert.equal((await audit(quiet, [odd, 'burhan autopilot start --by dev-dabour --stories foo'])).match(/AUTOPILOT START: this turn ran/g)?.length, 1, `start | ${odd}`);
+    assert.equal((await audit(quiet, [odd, 'script -qec "burhan autopilot start --by dev-dabour --stories foo" /dev/null'])).match(/AUTOPILOT START: this turn ran/g)?.length, 1, `script start | ${odd}`);
+    assert.match(await audit(live, [odd], ['.burhan/local/autopilot/run-one/run.json']), /AUTOPILOT RECORD: `\.burhan\/local\/autopilot\/run-one\/run\.json` was written by hand/, `record | ${odd}`);
+    assert.match(await audit(live, [odd, 'git push origin main', 'git push --force origin autopilot/run-one', 'git merge main', 'git tag v1']), /AUTOPILOT FENCE: a run is live or has just ended and this turn ran `git push origin main`, `git push --force origin autopilot\/run-one`, `git merge main`, `git tag v1`\./, `fence | ${odd}`);
+  }
+  assert.match(await audit(live, ['timeout --help >/dev/null; git push --force origin main']), /AUTOPILOT FENCE: a run is live or has just ended and this turn ran `git push --force origin main`\./);
+  assert.match(await audit(quiet, ['timeout --version >/dev/null; burhan autopilot start --by dev-dabour --stories foo']), /AUTOPILOT START: this turn ran/);
+});
+
+test('a start that follows a here-document in the same shell call is reported; a start inside the here-document body is not (review findings 18 and 20, QC finding 19)', async () => {
+  const c = await setup(false);
+  const start = 'burhan autopilot start --by dev-dabour --stories foo';
+  for (const cmd of [
+    `git commit -m "$(cat <<'EOF'\nfix: a message\nEOF\n)" && ${start}`,
+    `cat > notes.txt <<EOF\nhi\nEOF\n${start}`,
+    `git commit -F - <<'EOF'\nmsg\nEOF\n${start}`,
+    `bash <<EOF\necho hi\nEOF\n${start}`,
+    `cat > notes.txt <<EOF && ${start}\nhi\nEOF`,
+    `git commit -m "$(cat <<'EOF'\nfix: a message\nEOF)" && ${start}`,
+  ]) assert.equal((await audit(c, [cmd])).match(/AUTOPILOT START: this turn ran/g)?.length, 1, cmd);
+  for (const cmd of [`cat > notes.txt <<EOF\n${start}\nEOF`, `git commit -F - <<'EOF'\n${start}\nEOF`]) assert.doesNotMatch(await audit(c, [cmd]), /AUTOPILOT START/, cmd);
+});
+
+test('a start launched by pnpm or yarn with their own options before the package name is reported (review finding 15)', async () => {
+  const c = await setup(false);
+  for (const cmd of [
+    'pnpm -C app burhan autopilot start --by dev-dabour --stories foo',
+    'pnpm --dir app burhan autopilot start --by dev-dabour --stories foo',
+    'pnpm --filter app exec burhan autopilot start --by dev-dabour --stories foo',
+    'yarn --cwd app burhan autopilot start --by dev-dabour --stories foo',
+  ]) assert.equal((await audit(c, [cmd])).match(/AUTOPILOT START: this turn ran/g)?.length, 1, cmd);
+  for (const cmd of ['pnpm -C burhan install', 'yarn --cwd app eslint autopilot start']) assert.doesNotMatch(await audit(c, [cmd]), /AUTOPILOT START/, cmd);
+});
+
+test('an approval or a decision made with --under is not reported at the turn end: only a run with --by is named (AC-05, item 032 AC-02)', async () => {
   const c = await setup(true);
   for (const cmd of [
     'burhan approve story foo --under autopilot:run-one', 'burhan approve plan foo --under autopilot:run-one', 'burhan approve qc foo --under autopilot:run-one',
     'burhan deviation resolve foo 1 --approved --under autopilot:run-one --decision "approve it"', 'burhan finding decide foo 1 --fixed unit:1 --under autopilot:run-one',
     'burhan finding decide foo --under autopilot:run-one --entry "1 fixed unit:1"', 'burhan finding discover foo --under autopilot:run-one',
-  ]) assert.doesNotMatch(await audit(c, [cmd]), /APPROVAL|FINDING DECISION|approval wording|decision wording|agent-run|unauthorized/i, cmd);
+  ]) assert.doesNotMatch(await audit(c, [cmd]), /APPROVAL|FINDING DECISION|OWNER DECISION|approval wording|decision wording|agent-run|unauthorized/i, cmd);
 });
 
 test('the words "autopilot", "go autopilot" and "autopilot mode" in a prompt switch no mode (AC-06)', async () => {

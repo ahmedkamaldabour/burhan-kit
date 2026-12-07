@@ -56,6 +56,9 @@ function limit(value: string | undefined, flag: string, min: number, max: number
 /** What the report and `status` say about CI: the kit never reads a pull request's checks, never waits for them and never parks a story on them. */
 export const CI_NOT_MEASURED = 'CI was not measured: the kit does not read checks; the owner looks at the pull request.';
 
+/** The owner's name for a shell line: plain when it is one word of safe characters, else in double quotes (a name `ownerNameOk` passes, like the name of a record, has no `"`, `$` or backtick). */
+export const nameArg = (by: string): string => (/^[A-Za-z0-9._-]+$/.test(by) ? by : `"${by}"`);
+
 const counts = (run: Run): string => {
   const done = run.stories.filter((s) => s.state === 'done').length;
   const parked = run.stories.filter((s) => s.state === 'parked').length;
@@ -65,6 +68,12 @@ const counts = (run: Run): string => {
 /** `burhan autopilot start --by <owner name> --stories <id,id,…> [--hours N] [--max-items N] [--max-failures N] [--id <run id>]`: the owner's advance authorization for one run. It checks everything before it writes
  *  anything, writes the record under `.burhan/local/autopilot/<run id>/`, creates the branch `autopilot/<run id>` from the current branch and checks it out, and prints the record and what the kit cannot refuse. */
 export function autopilotStart(target: string, o: { by?: string; stories?: string; id?: string; hours?: string; maxItems?: string; maxFailures?: string; docs?: string }, io: Io, run: Runner = realRunner): number {
+  // The owner runs it in their own terminal (WORKFLOW §4 D); an agent's shell has no terminal on stdin and stdout. Refused before anything is read or written.
+  if (io.interactive !== true) {
+    const by = o.by !== undefined && ownerNameOk(o.by.trim()) ? nameArg(o.by.trim()) : '<owner name>';
+    const stories = o.stories !== undefined && /^[A-Za-z0-9._-]+(,[A-Za-z0-9._-]+)*$/.test(o.stories.trim()) ? o.stories.trim() : '<id,id,…>';
+    throw new BurhanError(`autopilot start needs a person at a terminal: stdin and stdout are not both a terminal here, so the command may come from an agent's shell, and nothing was recorded. The owner runs it in their own terminal: burhan autopilot start --by ${by} --stories ${stories}`);
+  }
   const project = realTarget(target);
   const by = person(o.by, 'authorizes the run');
   if (!ownerNameOk(by)) throw new BurhanError('--by is one to four words of letters, digits and . _ \' -, with no pre-authorized in it: the run record keeps it, and every approval of the run carries it');

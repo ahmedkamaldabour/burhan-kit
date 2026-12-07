@@ -145,7 +145,7 @@ export const USAGE = `usage: burhan <command> [options]
   autopilot plan --stories <id,id,…> [--docs <path>]
                        read-only: lists the stories of a would-be run in order, each with its route and state and a WARNING line for each architectural story or one whose routing reason names a scope escalator; writes nothing and is not an authorization (the agent may run it)
   autopilot start --by <owner name> --stories <id,id,…> [--hours N] [--max-items N] [--max-failures N] [--id <run id>]
-                       the owner's advance authorization for one run: records who, which stories, the limits and the deadline under .burhan/local/autopilot/<run id>/, creates the branch autopilot/<run id> and checks it out; the agent never runs it
+                       the owner's advance authorization for one run: records who, which stories, the limits and the deadline under .burhan/local/autopilot/<run id>/, creates the branch autopilot/<run id> and checks it out; the agent never runs it, and it is refused when stdin or stdout is not a terminal
   autopilot status [<run id>]
                        one line per run, or one run in full: standing, limits, stories, the approvals made under the authorization and the choices the agent made (read-only)
   autopilot resume <run id> [--docs <path>]

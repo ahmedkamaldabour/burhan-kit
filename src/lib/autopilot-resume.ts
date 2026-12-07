@@ -3,7 +3,7 @@ import { storyIsApproved } from '../hooks/core/item-contract.mjs';
 import { shipRefusal, standing, type Run } from '../hooks/core/autopilot-run.mjs';
 import { currentBranch, realRunner, type Runner } from './autopilot-git.js';
 import { NOT_OPEN } from './autopilot-plan.js';
-import { need } from './autopilot.js';
+import { nameArg, need } from './autopilot.js';
 import { realTarget } from './fs-safe.js';
 import { itemFolder, overallStatus, qcAccepted, qcVerdict, units } from './item-files.js';
 import { latestQcFile, read, readItem } from './items.js';
@@ -86,9 +86,6 @@ const timeLeft = (r: Run, now: Date): string => {
   const ms = Date.parse(r.deadline) - now.getTime();
   return ms <= 0 ? 'none (the deadline passed)' : `${Math.floor(ms / 3600000)} h ${Math.floor((ms % 3600000) / 60000)} min`;
 };
-
-/** The owner's name for a shell line: plain when it is one word of safe characters, else in double quotes (the name of a record has no `"`, `$` or backtick). */
-const nameArg = (by: string): string => (/^[A-Za-z0-9._-]+$/.test(by) ? by : `"${by}"`);
 
 /** `burhan autopilot resume <run id> [--docs <path>]`: after an interruption, what is done, parked and pending, where the current story stands (read from its item files and from git) and the one next step.
  *  Read-only: it writes nothing, runs only git commands that read, revives nothing (no deadline extended, no stop lifted, no story added) and starts nothing. For a run that cannot go on it prints the owner's `start` command for the stories not reached. */

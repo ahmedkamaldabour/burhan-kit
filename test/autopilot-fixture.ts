@@ -6,6 +6,8 @@ import { capture } from './helpers.js';
 import { cli, itemDir, projectWithItem, read, setPlanStatus, write } from './item-fixture.js';
 
 export const OWNER = 'dev-dabour';
+/** The owner at a terminal: `autopilot start` runs only when stdin and stdout are a terminal (item 032, AC-03). */
+export const AT_TERMINAL = { interactive: true } as const;
 
 /** Runs git in `dir` and returns what it printed; throws with its error output when it fails. */
 export function git(dir: string, ...args: string[]): string {
@@ -32,7 +34,7 @@ export async function addItem(dir: string, slug = 'bar'): Promise<void> {
 
 /** `burhan autopilot start` as the owner, over the stories given (default: foo); returns the run id. */
 export async function startRun(dir: string, id = 'run-one', stories = 'foo', extra: string[] = []): Promise<string> {
-  const r = await cli(dir, ['autopilot', 'start', '--by', OWNER, '--stories', stories, '--id', id, ...extra]);
+  const r = await cli(dir, ['autopilot', 'start', '--by', OWNER, '--stories', stories, '--id', id, ...extra], AT_TERMINAL);
   if (r.code !== 0) throw new Error(`autopilot start failed: ${r.err}`);
   return id;
 }
