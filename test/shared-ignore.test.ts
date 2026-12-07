@@ -285,7 +285,9 @@ test('AC-11 a repository git cannot read (a .git in the folder or a folder above
       const r = sharedIgnore(target, plannedOf(target));
       assert.equal(r.block, null, target);
       assert.match(r.problem ?? '', /^git could not read this repository: .+; fix git, then run the command again$/, target);
-      assert.match(r.problem ?? '', /not a git repository/, `${target}: git's own first line is in the reason`);
+      // git's wording differs between versions ("not a git repository" in 2.53, "gitfile does not point to a valid repository" in 2.56): ask the git on this machine.
+      const own = spawnSync('git', ['-C', target, 'rev-parse', '--show-toplevel'], { encoding: 'utf8' }).stderr.split('\n')[0]!.trim();
+      assert.ok(own !== '' && (r.problem ?? '').includes(own), `${target}: git's own first line (${own}) is in the reason: ${r.problem}`);
     });
     assert.deepEqual(readdirSync(scratchHome), [], `${target}: no scratch folder left`);
   }

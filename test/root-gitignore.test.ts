@@ -527,11 +527,13 @@ test('a .gitignore above the project that hides the project\'s own untracked .gi
   const clone = join(tmpDir('burhan-rootig-clone-'), 'c');
   assert.equal(spawnSync('git', ['clone', '-q', top, clone], { encoding: 'utf8' }).status, 0);
   for (const [where, p] of [['the author', sub], ['a fresh clone', join(clone, 'sub')]] as const) {
-    assert.equal(gi(p), written, `${where}: the committed block`);
+    // A clone may check the file out with CRLF (core.autocrlf on Windows): compare the lines, then the bytes of this checkout.
+    const checkedOut = gi(p);
+    assert.deepEqual(blockLinesOf('.gitignore', checkedOut), blockLinesOf('.gitignore', written), `${where}: the committed block`);
     assert.deepEqual(runChecks(p, probe).filter((c) => c.status === 'warn' && /setup files|burhan's block|folder|\.gitignore/.test(c.text)).map((c) => c.text), [], `${where}: doctor has nothing to say once it is committed`);
     const u = await upgrade(p, '--apply');
     assert.equal(u.code, 0, u.err);
-    assert.equal(gi(p), written, `${where}: upgrade --apply changes no byte of the committed block`);
+    assert.equal(gi(p), checkedOut, `${where}: upgrade --apply changes no byte of the committed block`);
     assert.equal(spawnSync('git', ['-C', p, 'diff', '--stat', '--', '.gitignore'], { encoding: 'utf8' }).stdout, '', `${where}: git sees no change to sub/.gitignore`);
   }
 
