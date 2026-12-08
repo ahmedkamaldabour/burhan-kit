@@ -332,6 +332,17 @@ export function markSkillTold(project: string, session: string, item: string, sk
   } catch { /* fail open */ }
 }
 
+/** Forget which skills this session used and which skill lines it was told (`skills`, `phaseskills`, `skilltold`): after a compaction the skills' text is
+ *  gone from the agent's context, so the reminders and the skill gates start again as in a new session. Fail open. */
+export function forgetSkillMemory(project: string, session: string, env: Env = process.env): void {
+  for (const name of ['skills', 'phaseskills', 'skilltold']) {
+    try {
+      const dir = sessionDir(project, session, env);
+      if (dir) unlinkSync(join(dir, name));
+    } catch { /* fail open: no file to remove */ }
+  }
+}
+
 // The story and plan files a shell command CREATED in this session's current turn: the Bash pre-write hook sees that the file does not exist yet,
 // the turn end (where the file always exists) cannot. One file per session (`shellcreated`, one relative path per line), spent by the audit.
 const createdFile = (project: string, session: string, env: Env): string => {

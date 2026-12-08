@@ -52,6 +52,7 @@ const REGEXP_ALLOWED: Record<string, string> = {
   'src/hooks/core/config.mts': 'the config key grammar, constants',
   'src/hooks/core/item-contract.mts': 'escaped labels and titles',
   'src/hooks/core/item-model.mts': 'fixed labels',
+  'src/hooks/core/item-read.mts': 'escaped slug',
   'src/hooks/core/item-stage.mts': 'fixed labels',
   'src/hooks/core/lib.mts': 'fixed heading grammar',
   'src/hooks/core/pre-edit-skill.mts': 'skill-name alternation from the kit table',
@@ -59,7 +60,6 @@ const REGEXP_ALLOWED: Record<string, string> = {
   'src/hooks/core/skill-line.mts': 'fixed labels and status words',
   'src/hooks/core/skill-table.mts': 'skill-name alternation from the kit table',
   'src/hooks/core/state-write.mts': 'an escaped state-file path',
-  'src/hooks/core/turn-audit.mts': 'escaped slug',
 };
 
 function srcFiles(dir: string): string[] {

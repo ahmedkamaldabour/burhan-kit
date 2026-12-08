@@ -96,7 +96,8 @@ export function prepareClaude(stdin: string, env: NodeJS.ProcessEnv): StopWindow
     const tool = j(() => payload.tool_name);
     const plain = (event: string): StopWindow => ({ ...none, event });
     switch (j(() => payload.hook_event_name)) {
-      case 'SessionStart': return plain(encoded(base('session_start', payload, env)));
+      // A start after a compaction carries `source: compact` (the core then forgets the session's skill memory); any other start keeps the event as it was.
+      case 'SessionStart': return plain(encoded({ ...base('session_start', payload, env), ...(j(() => payload.source) === 'compact' ? { source: 'compact' } : {}) }));
       case 'UserPromptSubmit': {
         const event = base('prompt', payload, env);
         event.prompt = alt(payload.prompt, '');
@@ -138,7 +139,9 @@ export function prepareClaude(stdin: string, env: NodeJS.ProcessEnv): StopWindow
         if (!['Write', 'Edit', 'MultiEdit', 'NotebookEdit'].includes(tool)) return none;
         const event = base('post_edit', payload, env);
         event.file = j(() => alt(idx(payload.tool_input, 'file_path'), alt(idx(payload.tool_input, 'notebook_path'), idx(payload.tool_response, 'filePath'))));
-        return plain(encoded(event));
+        // Set when the edit comes from a subagent: it gets its own test-first reminder (a main-session edit carries no agent_id field).
+        const agent = j(() => payload.agent_id);
+        return plain(encoded(agent === '' ? event : { ...event, agent_id: agent }));
       }
       case 'Stop': return stop(payload, env);
       default: return none;

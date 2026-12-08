@@ -4,9 +4,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { scrub } from '../src/lib/autopilot-git.js';
 import { cli, itemDir, planFile, projectWithItem, read, setPlanStatus, storyFile, write } from './item-fixture.js';
-import { addItem, editRun, git, gitProject, OWNER, passQc, realCommit, runDirOf, runFile, startRun } from './autopilot-fixture.js';
+import { addItem, AT_TERMINAL, editRun, git, gitProject, OWNER, passQc, realCommit, runDirOf, runFile, startRun } from './autopilot-fixture.js';
 
-const start = (dir: string, ...args: string[]) => cli(dir, ['autopilot', 'start', ...args]);
+const start = (dir: string, ...args: string[]) => cli(dir, ['autopilot', 'start', ...args], AT_TERMINAL);
 const branch = (dir: string): string => git(dir, 'rev-parse', '--abbrev-ref', 'HEAD');
 const record = (dir: string, id = 'run-one'): Record<string, any> => JSON.parse(read(runFile(dir, id))) as Record<string, any>;
 
@@ -31,11 +31,11 @@ test('start writes the authorization, creates the run branch from the base and p
   }
 });
 
-test('start without --id makes a run id from the time and four random hex digits, so two runs never share one (AC-01)', async () => {
+test('start without --id makes a run id from the local date, the stories and the owner (AC-01; the form is item 035\'s, test/autopilot-run-name.test.ts)', async () => {
   const dir = await gitProject();
   const r = await start(dir, '--by', OWNER, '--stories', 'foo');
   assert.equal(r.code, 0, r.err);
-  assert.match(r.out, /run \d{8}-\d{4}-[0-9a-f]{4} authorized by/);
+  assert.match(r.out, /run \d{4}-\d{2}-\d{2}-foo-dev-dabour authorized by/);
 });
 
 test('start is refused, and writes nothing, for a name that is not a person (AC-02)', async () => {
@@ -94,7 +94,7 @@ test('start is refused for a limit that is not a whole number in range, and for 
   for (const [args, err] of [
     [['--hours', '0'], /--hours is a whole number from 1 to 48/], [['--hours', 'abc'], /--hours is a whole number/], [['--hours', '49'], /--hours/],
     [['--max-items', '2'], /--max-items is a whole number from 1 to 1/], [['--max-failures', '9'], /--max-failures is a whole number from 1 to 5/], [['--max-failures', '1.5'], /--max-failures/],
-    [['--id', 'Bad Id'], /--id is 3 to 40 lowercase letters/],
+    [['--id', 'Bad Id'], /--id is 3 to 80 lowercase letters/],
   ] as Array<[string[], RegExp]>) {
     const r = await start(dir, '--by', OWNER, '--stories', 'foo', ...(args[0] === '--id' ? [] : ['--id', 'run-one']), ...args);
     assert.equal(r.code, 2, args.join(' '));
@@ -286,9 +286,9 @@ test('report writes the final report: stories, commits, what the agent decided, 
   const r = await cli(dir, ['autopilot', 'report', 'run-one']);
   assert.equal(r.code, 0, r.err);
   assert.match(r.out, /written to \.burhan\/local\/autopilot\/run-one\/report\.md/);
-  assert.match(r.out, /Read first: 1 parked story, 1 choice made for you, 0 findings waiting for you\./);
+  assert.match(r.out, /Read first: 1 of 2 stories done, 1 parked, 0 not finished · 1 choice made for you · 0 findings waiting for you\./);
   const text = read(join(runDirOf(dir), 'report.md'));
-  for (const part of ['# Autopilot run run-one — final report', '**Authorized by:** dev-dabour', '**How it ended:** stopped: the kill-switch file STOP exists', `| foo | done |  | ${sha} |`, '| bar | parked | the plan cannot be approved as written |  |', '## Decided by the agent (autopilot-decided)', 'bar · AC-01 — Which name? Options: one | two. Chose: two. Why: it reads better', '## Findings waiting for you', '## Approvals made under the authorization', '## Not measured', 'CI was not measured: the kit does not read checks; the owner looks at the pull request.', 'Tokens spent']) {
+  for (const part of ['# Autopilot run run-one — final report', '| Authorized by | dev-dabour |', '| Ended | stopped by the kill switch (the file STOP) |', `- **State:** done · commit \`${sha}\``, '### 2. bar — parked', ': the plan cannot be approved as written', '**Choices made for you (1)**', '| 1 | AC-01: Which name? | (a) one · (b) two | (b) | it reads better |', '**Findings waiting for you:** none.', '**Approvals made under the run:** none.', '## Not measured', 'CI was not measured: the kit does not read checks; the owner looks at the pull request.', 'Tokens spent']) {
     assert.ok(text.includes(part), part);
   }
 });

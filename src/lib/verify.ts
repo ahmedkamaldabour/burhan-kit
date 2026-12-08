@@ -1,4 +1,4 @@
-import { closeSync, constants, lstatSync, openSync, readFileSync, realpathSync, writeSync } from 'node:fs';
+import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, writeSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import type { Io } from '../main.js';
 import { evidenceMatches, type Tester } from '../hooks/core/evidence-cmd.mjs';
@@ -157,7 +157,50 @@ export function appendNoFollow(project: string, file: string, text: string): voi
   try { writeSync(fd, text); } finally { closeSync(fd); }
 }
 
-/** `burhan verify <slug> -- <command> [args]`: runs the command in the project without a shell, shows its output and how it ended, and appends one record to the item's
+/** How many of the last output lines `verify` prints after a pass; a failure or a command that could not start prints the whole output. All of it is in the log. */
+export const VERIFY_TAIL = { pass: 20 } as const;
+/** A line of a pass's tail longer than this is cut (the log keeps it whole). */
+const LINE_MAX = 500;
+/** The tail is read from the last bytes of the log only. */
+const TAIL_BYTES = 1 << 20;
+
+/** The log of an item's last `verify` run, relative to the project: under `.burhan/local/`, which git ignores and the code state leaves out. */
+export const verifyLog = (slug: string): string => `.burhan/local/verify/${slug}.log`;
+
+/** Opens the log for writing (made empty), or returns why it could not: the command then prints to the terminal as before. A log path that leads
+ *  outside the project (a link) is refused before the command runs. */
+function openLog(project: string, rel: string): { fd: number } | { why: string } {
+  const file = join(project, rel);
+  assertInside(project, file); // before the folder is made: a linked .burhan/local must not get a folder outside the project
+  try { mkdirSync(join(file, '..'), { recursive: true }); } catch (e) { return { why: (e as NodeJS.ErrnoException).code ?? (e as Error).message }; }
+  let real = file;
+  try { real = realpathSync(file); } catch { /* not there yet: the open creates it */ }
+  assertInside(project, real);
+  try { return { fd: openSync(real, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | (constants.O_NOFOLLOW ?? 0), 0o600) }; }
+  catch (e) { return { why: (e as NodeJS.ErrnoException).code ?? (e as Error).message }; }
+}
+
+/** The number of lines of the log and its last `n` lines, each cut at LINE_MAX characters; with `n` Infinity, every line of the log, none cut. */
+export function logTail(path: string, n: number): { total: number; tail: string[] } {
+  const fd = openSync(path, 'r');
+  try {
+    const size = fstatSync(fd).size;
+    let total = 0;
+    let last = 0x0a;
+    const chunk = Buffer.alloc(1 << 16);
+    for (let at = 0; at < size;) { const got = readSync(fd, chunk, 0, chunk.length, at); if (got === 0) break; for (let i = 0; i < got; i++) if (chunk[i] === 0x0a) total++; last = chunk[got - 1]!; at += got; }
+    if (size > 0 && last !== 0x0a) total++;
+    const whole = n === Infinity;
+    const from = whole ? 0 : Math.max(0, size - TAIL_BYTES);
+    const buf = Buffer.alloc(size - from);
+    readSync(fd, buf, 0, buf.length, from);
+    const lines = buf.toString('utf8').replace(/\n$/, '').split('\n').map((l) => l.replace(/\r$/, ''));
+    const tail = size === 0 ? [] : whole ? lines : lines.slice(-n).map((l) => { const chars = Array.from(l); return chars.length > LINE_MAX ? `${chars.slice(0, LINE_MAX).join('')}… (${chars.length - LINE_MAX} more characters in the log)` : l; });
+    return { total, tail };
+  } finally { closeSync(fd); }
+}
+
+/** `burhan verify <slug> -- <command> [args]`: runs the command in the project without a shell, shows its output (only the end after a pass) and how it ended, and appends one record to the item's
  *  `<slug>-verify.jsonl`: the command, exit code, time and the code state before the run. Exit 0 on a pass, 1 on a failure or a command that could not start, 2 on a
  *  refusal (nothing is recorded then). It runs with the user's rights: it is not a sandbox. */
 export function verify(target: string, slug: string | undefined, argv: string[], io: Io, o: { docs?: string; env?: NodeJS.ProcessEnv; platform?: NodeJS.Platform } = {}): number {
@@ -176,8 +219,18 @@ export function verify(target: string, slug: string | undefined, argv: string[],
   checkRecordFile(project, file);
   const cmd = argv.map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(' ');
   const before = currentCodeState(target, o.docs);
+  const logRel = verifyLog(s);
+  const log = openLog(project, logRel);
   io.stdout(`verify: ${s} — running ${cmd} (no shell)\n`);
-  const run = runLaunch(launch, project, o.env);
+  if ('why' in log) io.stdout(`verify: the output could not be written to ${logRel} (${log.why}), so it is shown in full\n`);
+  let run;
+  try { run = runLaunch(launch, project, o.env, 'fd' in log ? log.fd : undefined); }
+  finally { if ('fd' in log) closeSync(log.fd); }
+  if ('fd' in log) {
+    const { total, tail } = logTail(join(project, logRel), run.status === 'ok' ? VERIFY_TAIL.pass : Infinity);
+    const head = total === 0 ? 'verify: the command printed nothing' : total <= tail.length ? `verify: all ${total} output lines (also in ${logRel}):` : `verify: the last ${tail.length} of ${total} output lines; all of them are in ${logRel}:`;
+    io.stdout(`${[head, ...tail].join('\n')}\n`);
+  }
   // The command ran with the user's rights and may have replaced the record file with a link: look again just before the append.
   try { checkRecordFile(project, file); } catch (e) { throw new BurhanError(`${(e as Error).message}; the command changed it while it ran, so nothing was recorded`); }
   const after = currentCodeState(target, o.docs);

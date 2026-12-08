@@ -193,7 +193,7 @@ ul,ol{padding-left:1.4em}
 <h3>Proof of “done”</h3>
 <p>The hooks run on Node, with no bash or <code>jq</code>, and every one fails open. When a turn edited code and claimed completion, <code>turn-audit</code> checks that a passing evidence command ran after the last code edit; it also flags stale state, code before a decided baseline, skipped skills, weak QC provenance and broken task-file contracts.</p>
 <pre>⚠ VERIFICATION GATE: completion was claimed, but the last run of `npm test 2>&amp;1 | tail -15` was blocked and never ran. Run it, show the output — or retract the claim.</pre>
-<p><code>verify &lt;slug&gt; -- &lt;command&gt;</code> runs a proof command itself and records its exit code in <code>NNN-slug-verify.jsonl</code>; <code>item finish</code> accepts that record, so a project without hooks still gets a recorded proof. It refuses an item that has not reached build. The ledger lives outside the project, under <code>~/.local/state/burhan/evidence/</code>: reported edits, command lines and exit codes, never command output. <code>evidence --item &lt;slug&gt;</code> prints it and, like <code>guide</code>, ends with a <code>full run:</code> line: is there a passing whole-suite run after the last code edit (it needs <code>WF_FULL_TEST_REGEX</code>).</p>
+<p><code>verify &lt;slug&gt; -- &lt;command&gt;</code> runs a proof command itself and records its exit code in <code>NNN-slug-verify.jsonl</code>; it prints the last 20 output lines after a pass and the whole output after a failure, and keeps a full copy in <code>.burhan/local/verify/&lt;slug&gt;.log</code>; <code>item finish</code> accepts that record, so a project without hooks still gets a recorded proof. It refuses an item that has not reached build. The ledger lives outside the project, under <code>~/.local/state/burhan/evidence/</code>: reported edits, command lines and exit codes, never command output. <code>evidence --item &lt;slug&gt;</code> prints it and, like <code>guide</code>, ends with a <code>full run:</code> line: is there a passing whole-suite run after the last code edit (it needs <code>WF_FULL_TEST_REGEX</code>).</p>
 <p class="source"><b>source:</b> <code>README.md</code> (Proof, Reference) · <code>docs/features.md</code> · <code>kit/phases/skills.md</code> · <code>kit/phases/enforcement.md</code> · <code>kit/skills/shared/</code></p>
 </section>
 
@@ -237,6 +237,7 @@ ul,ol{padding-left:1.4em}
 <tr><td><code>evidence [--item &lt;slug&gt;]</code></td><td>the ledger: each command with its exit code</td></tr>
 <tr><td><code>pr-body --item &lt;slug&gt;</code></td><td>a pull-request description from the task files</td></tr>
 <tr><td><code>inspect [dir]</code></td><td>a read-only, names-only look at the tree</td></tr>
+<tr><td><code>footprint [dir]</code></td><td>read-only: what burhan puts in the agent's context, in bytes and estimated tokens</td></tr>
 <tr><td><code>memory check [dir]</code></td><td>check the project memory; exit 1 on a fail</td></tr>
 <tr><td><code>memory status [dir]</code></td><td>each fact fresh, changed, missing or unchecked</td></tr>
 <tr><td><code>memory affected [dir] --since &lt;ref&gt;</code></td><td>facts whose files changed since a git ref</td></tr>

@@ -4,7 +4,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { storyIsApproved } from '../src/hooks/core/item-contract.mjs';
 import { cli, planFile, read, setPlanStatus, storyFile, write } from './item-fixture.js';
-import { addItem, editRun, git, gitProject, OWNER, passQc, realCommit, runDirOf, startRun } from './autopilot-fixture.js';
+import { addItem, AT_TERMINAL, editRun, git, gitProject, OWNER, passQc, realCommit, runDirOf, startRun } from './autopilot-fixture.js';
 import { addFinding, BY, qcFile, reviewFile } from './findings-fixture.js';
 import { readRun } from '../src/hooks/core/autopilot-run.mjs';
 import { approvalLine, logBefore } from '../src/lib/autopilot-under.js';
@@ -290,7 +290,7 @@ test('the run log line is written before the row: a row that cannot be written l
 
 test('autopilot start says in one sentence that the kit cannot check the recommended decision (AC-14)', async () => {
   const dir = await gitProject();
-  const r = await cli(dir, ['autopilot', 'start', '--by', OWNER, '--stories', 'foo', '--id', RUN]);
+  const r = await cli(dir, ['autopilot', 'start', '--by', OWNER, '--stories', 'foo', '--id', RUN], AT_TERMINAL);
   assert.equal(r.code, 0, r.err);
   assert.match(r.out, /the kit cannot check that the agent applies only the recommended decision: it refuses accepted and a Critical left to a discovery, and the rest is the owner's review of the run report\./);
 });

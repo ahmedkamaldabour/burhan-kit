@@ -146,6 +146,12 @@
    "expected": "{\"event\":\"post_edit\",\"agent\":\"claude\",\"project_dir\":\"/proj\",\"session\":\"s\",\"turn_id\":\"\",\"turn_scope\":\"whole\",\"prompt\":\"\",\"command\":\"\",\"file\":\"/proj/src/a.src\",\"turn\":{\"files_created\":[],\"files_edited\":[],\"shell_commands\":[],\"skills_used\":[],\"assistant_text\":\"\",\"steps\":[]},\"reentrant\":false}\n"
   },
   {
+   "name": "payload p-post-edit-subagent.json",
+   "payload": "p-post-edit-subagent.json",
+   "transcript": null,
+   "expected": "{\"event\":\"post_edit\",\"agent\":\"claude\",\"project_dir\":\"/proj\",\"session\":\"s\",\"turn_id\":\"\",\"turn_scope\":\"whole\",\"prompt\":\"\",\"command\":\"\",\"file\":\"/proj/src/a.src\",\"turn\":{\"files_created\":[],\"files_edited\":[],\"shell_commands\":[],\"skills_used\":[],\"assistant_text\":\"\",\"steps\":[]},\"reentrant\":false,\"agent_id\":\"ag1\"}\n"
+  },
+  {
    "name": "payload p-post-notebook.json",
    "payload": "p-post-notebook.json",
    "transcript": null,

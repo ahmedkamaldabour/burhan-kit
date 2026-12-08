@@ -3,9 +3,10 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { itemBlock, itemField, itemResolved, itemRoute, itemSlugs, stateNow, type Check } from './lib.mjs';
+import { itemBlock, itemField, itemResolved, itemRoute, itemSlugs, stateNow, type Check, type Ctx } from './lib.mjs';
 import { kitCommand, kitMissing, privateLauncher, realKitProbe } from './kit-command.mjs';
-import { clearStateSnapshot, fingerprintSnapshot, linkedItem } from './store.mjs';
+import { clearStateSnapshot, fingerprintSnapshot, forgetSkillMemory, linkedItem, safeId } from './store.mjs';
+import { itemStage } from './item-read.mjs';
 import { AUTOPILOT_DIR, liveRuns, OWNER_NAME, RUN_FILE, type Run } from './autopilot-run.mjs';
 
 const STATE_LINES_MAX = 30;
@@ -56,6 +57,18 @@ function autopilotLines(runs: Run[]): string[] {
   });
 }
 
+/** The first lines of `burhan guide <slug>` for the session's item (its stage, whether code edits are authorized, the next step), read from the item's files,
+ *  so an agent that starts or lost its context in a compaction starts from them. [] when the item has no files or they cannot be read. */
+function guideLines(project: string, docs: string, item: string, blockRoute: string): string[] {
+  try {
+    if (docs === '' || !safeId(item)) return []; // a slug that is not one plain path part names no folder to read
+    const st = itemStage(project, docs, item, blockRoute);
+    if (st === null) return [];
+    const cut = (line: string): string => Array.from(line).slice(0, STATE_LINE_CHARS).join('');
+    return [`⚑ GUIDE for ${item} (the first lines of burhan guide ${item}; run it for the rest):\n${[`stage: ${st.stage}`, `code edits: ${st.authorized ? 'AUTHORIZED' : 'NOT authorized'} — ${st.why}`, `next: ${st.next}`].map(cut).join('\n')}`];
+  } catch { return []; }
+}
+
 const isPlanOnly = (s: string): boolean => /^[ \t\n\v\f\r]*plan[-_ ]?only[ \t\n\v\f\r]*$/i.test(s.replace(/[`*]/g, ''));
 
 /** The chat language the bindings name (WF_CHAT_LANGUAGE), or '' when it is empty or is not a plain language name. The value reaches the agent's context every session, so only letters, spaces, hyphens and parentheses, 40 characters or fewer, pass. */
@@ -64,14 +77,24 @@ const chatLanguage = (value: string | undefined): string => {
   return /^[\p{L}][\p{L}\p{M} ()-]{0,39}$/u.test(v) ? v : '';
 };
 
-export const sessionGates: Check = ({ cfg, project, ev, env }) => {
+/** Session start (also after compaction): the session's private markers are reset, then the start text is returned. */
+export const sessionGates: Check = (ctx) => {
+  const { cfg, project, ev, env } = ctx;
+  const storeEnv = { ...env, ...cfg };
+  clearStateSnapshot(project, ev.get('.session'), storeEnv);
+  fingerprintSnapshot(project, ev.get('.session'), cfg.WF_STATE_FILE ?? '', storeEnv);
+  if (ev.get('.source') === 'compact') forgetSkillMemory(project, ev.get('.session'), storeEnv);
+  return sessionStartLines(ctx);
+};
+
+/** The session-start text for the project's state, read only: no marker is written, so `burhan footprint` measures the same text a session gets.
+ *  The same state always gives the same bytes (no time, counter or random order), and the gates, which depend on the config only, come first. */
+export function sessionStartLines({ cfg, project, ev, env }: Ctx): string[] {
   const out: string[] = [];
   const now = stateNow(project, cfg).split('\n').map((line) => Array.from(line).slice(0, STATE_LINE_CHARS).join('')).join('\n');
   const slugs = itemSlugs(now);
   const storeEnv = { ...env, ...cfg };
   const item = itemResolved(now, linkedItem(project, ev.get('.session'), slugs, storeEnv));
-  clearStateSnapshot(project, ev.get('.session'), storeEnv);
-  fingerprintSnapshot(project, ev.get('.session'), cfg.WF_STATE_FILE ?? '', storeEnv);
   const active = item ? itemBlock(now, item) : now;
   // Autonomy mode: the item's **Mode:**, else WF_MODE_<TYPE>_<SCOPE> for its route, else WF_MODE_DEFAULT,
   // else step — exactly step | auto, anything else is step.
@@ -116,5 +139,6 @@ export const sessionGates: Check = ({ cfg, project, ev, env }) => {
     if (lines.length > STATE_LINES_MAX) shown += `\n… truncated (${lines.length} lines) — read ${cfg.WF_STATE_FILE}`;
     out.push(`⚑ CURRENT STATE (${cfg.WF_STATE_FILE} · Now):\n${shown}`);
   }
+  out.push(...guideLines(project, cfg.WF_DOCS_DIR ?? '', item, route));
   return out;
-};
+}

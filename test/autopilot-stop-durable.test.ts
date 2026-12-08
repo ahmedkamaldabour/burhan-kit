@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cli, read } from './item-fixture.js';
-import { git, gitProject, passQc, realCommit, runDirOf, runFile, startRun } from './autopilot-fixture.js';
+import { AT_TERMINAL, git, gitProject, passQc, realCommit, runDirOf, runFile, startRun } from './autopilot-fixture.js';
 
 test('stop is durable: the stop is written in the run record too, so a stopped run stays stopped when the STOP file is deleted (AC-11)', async () => {
   const dir = await gitProject();
@@ -32,6 +32,6 @@ test('a STOP file made by hand is written into the record by the next stop; to g
   rmSync(join(runDirOf(dir), 'STOP'));
   assert.match((await cli(dir, ['autopilot', 'status'])).out, /^run-one — stopped: the stop is recorded in the run record/m);
   git(dir, 'checkout', '-q', 'main');
-  const next = await cli(dir, ['autopilot', 'start', '--by', 'dev-dabour', '--stories', 'foo', '--id', 'run-two']);
+  const next = await cli(dir, ['autopilot', 'start', '--by', 'dev-dabour', '--stories', 'foo', '--id', 'run-two'], AT_TERMINAL);
   assert.equal(next.code, 0, next.err);
 });

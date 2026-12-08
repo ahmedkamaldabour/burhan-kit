@@ -34,6 +34,7 @@ import { guide } from './lib/guide.js';
 import { printAdvice } from './lib/skill-advice.js';
 import { memoryAffected, memoryCheck, memoryStatus } from './lib/memory.js';
 import { inspectCommand } from './lib/inspect.js';
+import { footprint } from './lib/footprint.js';
 import { homedir } from 'node:os';
 import { resolve } from 'node:path';
 import { statSync } from 'node:fs';
@@ -98,6 +99,8 @@ export const USAGE = `usage: burhan <command> [options]
   memory affected [dir] --since <ref>
                        the facts whose evidence files changed since <ref> (needs Git)
   doctor [dir]         read-only health check: runtime, install, config, hook wiring, state (exit 1 on a fail)
+  footprint [dir]      read-only: what burhan puts in an agent's context here (always-loaded files, session start, prompt and edit lines,
+                       turn-end reports, skills, phase files, commands, agents), in measured bytes and estimated tokens (bytes ÷ 4); runs no hook, writes nothing
   use <slug>           validate an in-Now item; the turn-end hook links this session
   item new <slug> --type <t> --scope <s> [--docs <path>]
                        create an item's files from the templates (by route), with **Contract:** 1, and its block in Now
@@ -145,7 +148,7 @@ export const USAGE = `usage: burhan <command> [options]
   autopilot plan --stories <id,id,…> [--docs <path>]
                        read-only: lists the stories of a would-be run in order, each with its route and state and a WARNING line for each architectural story or one whose routing reason names a scope escalator; writes nothing and is not an authorization (the agent may run it)
   autopilot start --by <owner name> --stories <id,id,…> [--hours N] [--max-items N] [--max-failures N] [--id <run id>]
-                       the owner's advance authorization for one run: records who, which stories, the limits and the deadline under .burhan/local/autopilot/<run id>/, creates the branch autopilot/<run id> and checks it out; the agent never runs it
+                       the owner's advance authorization for one run: records who, which stories, the limits and the deadline under .burhan/local/autopilot/<run id>/, creates the branch autopilot/<run id> and checks it out (without --id the run id is the local date, each story's number with the first words of its name, and the owner's name, 80 characters or fewer, -2 for a repeat); the agent never runs it, and it is refused when stdin or stdout is not a terminal
   autopilot status [<run id>]
                        one line per run, or one run in full: standing, limits, stories, the approvals made under the authorization and the choices the agent made (read-only)
   autopilot resume <run id> [--docs <path>]
@@ -159,7 +162,7 @@ export const USAGE = `usage: burhan <command> [options]
   autopilot decided <run id> --story <slug> --question <q> --options "a | b" --chosen <a> --why <the recommendation> [--ac <AC ids>]
                        record a choice the agent made with its recommendation (autopilot-decided); the final report lists it
   autopilot report <run id>
-                       write the final report of the run to report.md in its folder and print the line to read first
+                       write the final report of the run to report.md in its folder, in the chat language of the bindings (Arabic or English) with local times, and print the line to read first
   autopilot push <run id>
                        push the run's own branch to origin, never forced: the one push a run makes through the kit (refused after the kill switch or the deadline, and when git is on another branch)
   autopilot pr <run id> [--docs <path>]
@@ -299,6 +302,11 @@ export async function runCli(argv: string[], io: Io, setupFilesystem?: SetupFile
         if (positionals.length > 1) throw new BurhanError(`unexpected argument: ${positionals[1]}`);
         return doctor({ target: at(positionals[0]) }, io);
       }
+      case 'footprint': {
+        const { positionals } = parseArgs({ args: rest, allowPositionals: true, strict: true, options: {} });
+        if (positionals.length > 1) throw new BurhanError(`unexpected argument: ${positionals[1]}`);
+        return footprint({ target: at(positionals[0]) }, io);
+      }
       case 'inspect': {
         const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, strict: true, options: { json: { type: 'boolean' } } });
         if (positionals.length > 1) throw new BurhanError(`unexpected argument: ${positionals[1]}`);
@@ -392,7 +400,7 @@ export async function runCli(argv: string[], io: Io, setupFilesystem?: SetupFile
         if (sub === 'decided') return autopilotDecided(at(), positionals[0], { story: values.story, question: values.question, options: values.options, chosen: values.chosen, why: values.why, ac: values.ac, docs: values.docs }, io);
         if (sub === 'push') return autopilotPush(at(), positionals[0], io, seams.runner ?? realRunner);
         if (sub === 'pr') return autopilotPr(at(), positionals[0], { docs: values.docs }, io, seams.runner ?? realRunner);
-        return autopilotReport(at(), positionals[0], { docs: values.docs }, io);
+        return autopilotReport(at(), positionals[0], { docs: values.docs }, io, seams.runner ?? realRunner);
       }
       case 'gate': {
         const [sub, ...args] = rest;

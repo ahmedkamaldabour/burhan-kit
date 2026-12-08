@@ -5,7 +5,7 @@ import { runCli, USAGE } from '../src/main.js';
 import { capture, tmpDir } from './helpers.js';
 
 /** Every command the CLI knows: each answers --help and -h with its own entries of the top-level usage. */
-const COMMANDS = ['init', 'upgrade', 'status', 'stats', 'changed', 'evidence', 'pr-body', 'setup', 'uninstall', 'inspect', 'memory', 'doctor', 'use', 'item', 'gate', 'state', 'guide', 'verify', 'review', 'approve', 'deviation', 'finding'];
+const COMMANDS = ['init', 'upgrade', 'status', 'stats', 'changed', 'evidence', 'pr-body', 'setup', 'uninstall', 'inspect', 'memory', 'doctor', 'footprint', 'use', 'item', 'gate', 'state', 'guide', 'verify', 'review', 'approve', 'deviation', 'finding'];
 const SUBCOMMANDS: Record<string, string[]> = {
   item: ['check', 'new', 'set', 'finish', 'list', 'close'], state: ['compact', 'show', 'set', 'close'], deviation: ['add', 'resolve'],
   finding: ['add', 'list', 'decide', 'discover'], review: ['add'], gate: ['tick'], memory: ['check', 'status', 'affected'],

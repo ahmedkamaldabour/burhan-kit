@@ -732,7 +732,7 @@
      "steps": []
     }
    },
-   "expected": "{\"message\":\"⚠ SKILL GATE (code): code was written this turn without burhan-build or burhan-debug. Confirm the skill was used, or invoke it before continuing.\"}\n",
+   "expected": "{\"message\":\"⚠ SKILL GATE (code): code was written this turn without burhan-build or burhan-debug. Confirm the skill was used, or invoke it before continuing.\\n\\n⚠ PATCH LANE: this turn has the patch routing line and changed a file the sensitive pattern names (`secret.src`). A patch is one obvious change with no escalator and nothing sensitive (WORKFLOW §3); if this is more, route it with burhan item new (scope bounded) and tell the owner.\"}\n",
    "linked": null
   },
   {

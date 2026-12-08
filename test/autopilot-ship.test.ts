@@ -92,7 +92,8 @@ test('pr needs the branch pushed, opens one draft pull request with gh and keeps
   assert.ok(gh[0]!.args[10]!.endsWith('pr-body.md'));
   assert.equal(record(dir).pr, 'https://github.com/o/r/pull/7');
   const body = read(join(runDirOf(dir), 'pr-body.md'));
-  for (const part of ['# Autopilot run run-one — final report', `| foo | done |  | ${commit} |`, '| bar | parked | the plan cannot be approved as written |  |', '## Story foo']) assert.ok(body.includes(part), part);
+  for (const part of ['# Autopilot run run-one — final report', '### 1. foo — done', `- **State:** done · commit \`${commit}\``, '### 2. bar — parked', ': the plan cannot be approved as written', '| Pull request | this one |', 'Review this draft pull request, then merge or close it: the run never does.', '## Story foo']) assert.ok(body.includes(part), part);
+  assert.ok(!body.includes('burhan autopilot pr run-one'), 'the body of the pull request does not ask to open it');
   assert.match(body, /^### .+$/m, 'the story\'s own headings are put two levels down');
   assert.match(body, /^#### Review and QC$/m);
   assert.doesNotMatch(body, /^## Story bar$/m, 'only finished stories are described');

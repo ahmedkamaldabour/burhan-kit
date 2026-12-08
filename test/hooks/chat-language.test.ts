@@ -23,7 +23,7 @@ test('session start names the chat language when WF_CHAT_LANGUAGE is set (AC-13)
 test('session start carries the owner-message rule with or without a language, and prints no empty placeholder (AC-13)', async () => {
   for (const lines of [[], ['WF_CHAT_LANGUAGE='], ["WF_CHAT_LANGUAGE=''"], ["WF_CHAT_LANGUAGE='Egyptian Arabic'"]]) {
     const out = await gates(lines);
-    assert.match(out, /^• TALK TO THE OWNER: in the chat language of the bindings \(the owner's own when none is named\), every question is numbered, with lettered options, a marked recommendation and a closing "reply like: 1a 2b" line; every report is short, with the summary and the counts first and no bare ids; a subagent's report is rewritten, never pasted \(phases\/stage-story\.md · Owner messages\)\.$/m, lines.join(' '));
+    assert.match(out, /^• TALK TO THE OWNER: numbered questions, lettered options, the recommendation marked, a closing "reply like: 1a 2b" line; short reports, counts first\.$/m, lines.join(' '));
     assert.doesNotMatch(out, /\{\{/, lines.join(' '));
   }
   for (const lines of [[], ['WF_CHAT_LANGUAGE='], ["WF_CHAT_LANGUAGE=''"]]) assert.doesNotMatch(await gates(lines), /CHAT LANGUAGE/, lines.join(' '));

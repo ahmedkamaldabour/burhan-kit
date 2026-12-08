@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { appendLog, readRun, runDir, standing, stampOf, type LogName, type Run } from '../hooks/core/autopilot-run.mjs';
+import { appendLog, readRun, RUN_ID, runDir, standing, stampOf, type LogName, type Run } from '../hooks/core/autopilot-run.mjs';
 import { currentBranch, realRunner } from './autopilot-git.js';
 import { BurhanError } from './errors.js';
 import { realTarget } from './fs-safe.js';
@@ -15,8 +15,8 @@ export interface Under { run: Run; stamp: string; project: string }
  *  a limit reached, or finished), the item is not the story the run is on, or git is not on the run's own branch. `--by` beside it is refused: an owner's name and an authorization are two ways to approve, never both. */
 export function underRun(target: string, item: string, o: { by?: string; under?: string; docs?: string }): Under {
   if (o.by !== undefined) throw new BurhanError('--by and --under together: an owner\'s name and an authorization are two ways to approve; give one');
-  const m = /^autopilot:([a-z0-9][a-z0-9-]{2,39})$/.exec((o.under ?? '').trim());
-  if (m === null) throw new BurhanError('--under is autopilot:<run id>, the run the owner started (burhan autopilot status lists the runs)');
+  const m = /^autopilot:(\S+)$/.exec((o.under ?? '').trim());
+  if (m === null || !RUN_ID.test(m[1]!)) throw new BurhanError('--under is autopilot:<run id>, the run the owner started (burhan autopilot status lists the runs)');
   const project = realTarget(target);
   const found = readRun(project, m[1]!);
   if (found === null) throw new BurhanError(`--under: there is no run "${m[1]}" in this project`);

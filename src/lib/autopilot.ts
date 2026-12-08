@@ -1,13 +1,11 @@
-import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Io } from '../main.js';
-import { allRuns, AUTOPILOT_DIR, appendLog, ownerNameOk, readLog, readRun, RUN_FILE, RUN_ID, runDir, shipRefusal, standing, STAMP_PREFIX, STOP_FILE, type Run, unreadableRun, unreadableRuns } from '../hooks/core/autopilot-run.mjs';
+import { allRuns, AUTOPILOT_DIR, appendLog, ownerNameOk, readLog, readRun, RUN_FILE, RUN_ID, runDir, shipRefusal, standing, STOP_FILE, type Run, unreadableRun, unreadableRuns } from '../hooks/core/autopilot-run.mjs';
 import { parseId } from '../hooks/core/item-id.mjs';
 import { person } from './approve.js';
 import { currentBranch, realRunner, scrub, type Runner } from './autopilot-git.js';
 import { BurhanError } from './errors.js';
-import { readItemFindings } from './findings.js';
 import { putFile, realTarget } from './fs-safe.js';
 import { withLock, writeFileAtomic } from './state-write.js';
 import { MAX_ITEMS, readBatch, refuseLiveClash, refuseUnreadableRuns, unreadableText, warningLines } from './autopilot-plan.js';
@@ -16,13 +14,14 @@ import { assertInside, oneLine, today } from './item-io.js';
 import { readItem } from './items.js';
 import { prBody } from './pr-body.js';
 import { docsLocation } from './status.js';
+import { localTime, localZone } from './local-time.js';
+import { CI_NOT_MEASURED, nameArg, reportOf } from './autopilot-report.js';
 
 const SHA = /^[0-9a-f]{7,40}$/;
 const words = (text: string): number => text.split(/\s+/).filter((w) => w !== '').length;
-const cell = (text: string): string => text.replace(/\s+/g, ' ').replace(/\|/g, '\\|').trim();
 
 export const need = (project: string, id: string | undefined): { run: Run; stopped: boolean } => {
-  if (id === undefined || !RUN_ID.test(id)) throw new BurhanError('a run id is needed: 3 to 40 lowercase letters, digits and hyphens (burhan autopilot status lists the runs)');
+  if (id === undefined || !RUN_ID.test(id)) throw new BurhanError('a run id is needed: 3 to 80 lowercase letters, digits and hyphens (burhan autopilot status lists the runs)');
   const found = readRun(project, id);
   if (found === null) {
     if (unreadableRun(project, id)) throw new BurhanError(unreadableText(id));
@@ -53,8 +52,8 @@ function limit(value: string | undefined, flag: string, min: number, max: number
   return n;
 }
 
-/** What the report and `status` say about CI: the kit never reads a pull request's checks, never waits for them and never parks a story on them. */
-export const CI_NOT_MEASURED = 'CI was not measured: the kit does not read checks; the owner looks at the pull request.';
+/** The CI line and the owner's name for a shell line live with the report, which uses both; `status` and `resume` read them from here. */
+export { CI_NOT_MEASURED, nameArg };
 
 const counts = (run: Run): string => {
   const done = run.stories.filter((s) => s.state === 'done').length;
@@ -62,9 +61,49 @@ const counts = (run: Run): string => {
   return `${done} done, ${parked} parked, ${run.stories.length - done - parked} waiting`;
 };
 
+/** The words of a name a run id can hold: plain lowercase letters and digits (accents dropped); anything else separates two words. */
+const idWords = (text: string): string[] => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w !== '');
+
+/** The longest run id `start` makes: also the longest RUN_ID takes. */
+export const RUN_ID_MAX = 80;
+
+/** The run id `start` makes when the owner gives no `--id`: the local date, each story's number with the first three words of its name, then the owner's name,
+ *  e.g. `2026-12-07-032-fix-agent-bypasses-034-token-savings-dev-dabour`. At most RUN_ID_MAX characters: the last word of the longest story part goes first,
+ *  down to its number (one word for a story with no number), then the owner's name, then the end is cut. A name with no plain letter or digit adds nothing.
+ *  When `taken` says the id is in use (a run folder, or a branch of that name here or on origin), `-2`, `-3` … up to `-99` is added. */
+export function runIdFor(started: Date, stories: string[], by: string, taken: (id: string) => boolean, zone: string = localZone()): string {
+  const date = localTime(started.toISOString(), zone).slice(0, 10);
+  const owner = idWords(by).join('-').slice(0, 24).replace(/-+$/, '');
+  const fit = (max: number): string => {
+    const ps = stories.map((s) => { const p = parseId(s); return { head: p.number ?? '', words: idWords(p.slug).slice(0, 3) }; });
+    const part = (p: { head: string; words: string[] }): string => [p.head, ...p.words].filter((w) => w !== '').join('-');
+    const text = (withOwner: boolean): string => [date, ...ps.map(part), ...(withOwner && owner !== '' ? [owner] : [])].filter((w) => w !== '').join('-');
+    for (;;) {
+      if (text(true).length <= max) return text(true);
+      const can = ps.filter((p) => p.words.length > (p.head === '' ? 1 : 0));
+      if (can.length === 0) break;
+      can.reduce((a, b) => (part(b).length > part(a).length ? b : a)).words.pop();
+    }
+    return text(false).slice(0, max).replace(/-+$/, '');
+  };
+  const first = fit(RUN_ID_MAX);
+  if (!taken(first)) return first;
+  for (let n = 2; n <= 99; n++) {
+    const id = `${fit(RUN_ID_MAX - String(n).length - 1)}-${n}`;
+    if (!taken(id)) return id;
+  }
+  throw new BurhanError(`the run ids ${first} to ${first}-99 are all taken: choose one with --id`);
+}
+
 /** `burhan autopilot start --by <owner name> --stories <id,id,…> [--hours N] [--max-items N] [--max-failures N] [--id <run id>]`: the owner's advance authorization for one run. It checks everything before it writes
  *  anything, writes the record under `.burhan/local/autopilot/<run id>/`, creates the branch `autopilot/<run id>` from the current branch and checks it out, and prints the record and what the kit cannot refuse. */
 export function autopilotStart(target: string, o: { by?: string; stories?: string; id?: string; hours?: string; maxItems?: string; maxFailures?: string; docs?: string }, io: Io, run: Runner = realRunner): number {
+  // The owner runs it in their own terminal (WORKFLOW §4 D); an agent's shell has no terminal on stdin and stdout. Refused before anything is read or written.
+  if (io.interactive !== true) {
+    const by = o.by !== undefined && ownerNameOk(o.by.trim()) ? nameArg(o.by.trim()) : '<owner name>';
+    const stories = o.stories !== undefined && /^[A-Za-z0-9._-]+(,[A-Za-z0-9._-]+)*$/.test(o.stories.trim()) ? o.stories.trim() : '<id,id,…>';
+    throw new BurhanError(`autopilot start needs a person at a terminal: stdin and stdout are not both a terminal here, so the command may come from an agent's shell, and nothing was recorded. The owner runs it in their own terminal: burhan autopilot start --by ${by} --stories ${stories}`);
+  }
   const project = realTarget(target);
   const by = person(o.by, 'authorizes the run');
   if (!ownerNameOk(by)) throw new BurhanError('--by is one to four words of letters, digits and . _ \' -, with no pre-authorized in it: the run record keeps it, and every approval of the run carries it');
@@ -75,9 +114,8 @@ export function autopilotStart(target: string, o: { by?: string; stories?: strin
   const items = limit(o.maxItems, '--max-items', 1, Math.min(MAX_ITEMS, ids.length), ids.length);
   const failures = limit(o.maxFailures, '--max-failures', 1, 5, 2);
   const started = new Date();
-  const stamp = started.toISOString().replace(/[-:T]/g, '').slice(0, 12);
-  if (o.id !== undefined && !RUN_ID.test(o.id)) throw new BurhanError('--id is 3 to 40 lowercase letters, digits and hyphens, starting with a letter or a digit');
-  const id = o.id ?? `${stamp.slice(0, 8)}-${stamp.slice(8, 12)}-${randomBytes(2).toString('hex')}`;
+  if (o.id !== undefined && !RUN_ID.test(o.id)) throw new BurhanError('--id is 3 to 80 lowercase letters, digits and hyphens, starting with a letter or a digit');
+  const id = o.id ?? runIdFor(started, ids, by, (x) => existsSync(runDir(project, x)) || ['heads', 'remotes/origin'].some((ns) => run('git', ['show-ref', '--verify', '--quiet', `refs/${ns}/autopilot/${x}`], project).status === 0));
   const dir = runDir(project, id);
   if (existsSync(dir)) throw new BurhanError(`run ${id} already exists: choose another --id`);
   refuseLiveClash(project, ids, started);
@@ -317,55 +355,16 @@ export function autopilotDecided(target: string, id: string | undefined, o: { st
   return 0;
 }
 
-/** The final report of a run as text, and the line the owner reads first. */
-function reportOf(project: string, docs: string, run: Run, stopped: boolean): { text: string; first: string } {
-  const now = new Date();
-  const st = standing(run, now, stopped);
-  const approvals = readLog(project, run.id, 'approvals');
-  const decided = readLog(project, run.id, 'decided');
-  const waiting: string[] = [];
-  for (const s of run.stories) {
-    let found: ReturnType<typeof readItemFindings>;
-    try { found = readItemFindings(join(docs, s.id), s.id); } catch { continue; }
-    for (const f of found.findings) {
-      if (f.decision === '') waiting.push(`${s.id} · #${f.id} ${f.severity} · ${f.where} · ${cell(f.text)} · no decision yet`);
-      else if (f.decision === 'discovery' && f.by.startsWith(STAMP_PREFIX)) waiting.push(`${s.id} · #${f.id} ${f.severity} · ${f.where} · ${cell(f.text)} · left to a discovery by the run (${cell(f.pointer)})`);
-    }
-  }
-  const parked = run.stories.filter((s) => s.state === 'parked').length;
-  const first = parked === 0 && decided.length === 0 && waiting.length === 0
-    ? 'Read first: nothing is parked, nothing was decided for you and no finding waits; read the pull request.'
-    : `Read first: ${parked} parked ${parked === 1 ? 'story' : 'stories'}, ${decided.length} ${decided.length === 1 ? 'choice' : 'choices'} made for you, ${waiting.length} ${waiting.length === 1 ? 'finding' : 'findings'} waiting for you.`;
-  const lines = [
-    `# Autopilot run ${run.id} — final report`, '', `> ${first}`, '',
-    `- **Authorized by:** ${run.by} · started ${run.started} · deadline ${run.deadline}`,
-    `- **Branch:** ${run.branch} (base ${run.base.branch} at ${run.base.sha.slice(0, 12)})`,
-    `- **How it ended:** ${st.live ? `not ended yet: ${st.current} is next` : st.why}`,
-    `- **Pushed:** ${run.pushed === '' ? 'no' : run.pushed} · **Pull request:** ${run.pr === '' ? 'not opened' : run.pr}`,
-    `- **Limits:** ${run.limits.items} items · ${run.limits.failures} failures in a row (now ${run.failures}) · ${run.limits.hours} hours · tokens are not measured`, '',
-    '## Stories', '', '| Story | State | Reason | Commit |', '|---|---|---|---|',
-    ...run.stories.map((s) => `| ${cell(s.id)} | ${s.state === 'pending' ? 'not reached' : s.state} | ${cell(s.reason)} | ${cell(s.commit)} |`), '',
-    '## Decided by the agent (autopilot-decided)', '',
-    ...(decided.length === 0 ? ['None.'] : decided.map((d, i) => `${i + 1}. ${String(d.item)} · ${String(d.ac)} — ${cell(String(d.question))} Options: ${(Array.isArray(d.options) ? d.options : []).map(String).join(' | ')}. Chose: ${cell(String(d.chosen))}. Why: ${cell(String(d.why))}`)), '',
-    '## Findings waiting for you', '', ...(waiting.length === 0 ? ['None.'] : waiting.map((w) => `- ${w}`)), '',
-    '## Approvals made under the authorization', '', ...(approvals.length === 0 ? ['None.'] : approvals.map((a) => `- ${String(a.at)} · ${String(a.item)} · ${String(a.gate)}`)), '',
-    '## Not measured', '',
-    `- ${CI_NOT_MEASURED}`,
-    '- Tokens spent: the kit does not count them.',
-    '- Any platform other than the one the agent ran on, and any manual check nobody ran.', '',
-  ];
-  return { text: lines.join('\n'), first };
-}
-
-/** `burhan autopilot report <run id>`: writes the final report of the run to `report.md` in its folder (again, when the run changed) and prints the line to read first. It works whatever the standing of the run. */
-export function autopilotReport(target: string, id: string | undefined, o: { docs?: string }, io: Io): number {
+/** `burhan autopilot report <run id>`: writes the final report of the run to `report.md` in its folder (again, when the run changed), in the chat language of the bindings, and the English pull request body to `pr-body.md` beside it, then prints the line to read first, in English like all CLI output (owner, 2026-12-08, deviations 3 and 4 of item 035). It works whatever the standing of the run. */
+export function autopilotReport(target: string, id: string | undefined, o: { docs?: string }, io: Io, runner: Runner = realRunner): number {
   const project = realTarget(target);
   const { run, stopped } = need(project, id);
-  const { text, first } = reportOf(project, docsLocation(target, o.docs).abs, run, stopped);
+  const docs = docsLocation(target, o.docs).abs;
   const file = join(runDir(project, run.id), 'report.md');
   assertInside(project, file);
-  putFile(file, text);
-  io.stdout(`autopilot report: written to ${AUTOPILOT_DIR}/${run.id}/report.md on ${today()}\n  ${first}\n`);
+  putFile(file, reportOf(project, docs, run, stopped, runner).text);
+  const { first } = writePrBody(project, o.docs, docs, run, stopped, runner);
+  io.stdout(`autopilot report: written to ${AUTOPILOT_DIR}/${run.id}/report.md on ${today()}, with the English pull request body pr-body.md beside it\n  ${first}\n`);
   return 0;
 }
 
@@ -419,6 +418,15 @@ function pullRequestBody(project: string, docs: string | undefined, run: Run, re
   return parts.join('\n');
 }
 
+/** Writes `pr-body.md` in the run's folder: the description of the pull request, English whatever the chat language (owner, 2026-12-08, Q-2 of item 035), for `autopilot pr` and for a pull request opened by hand. Returns its path and the English line to read first. */
+function writePrBody(project: string, docsOpt: string | undefined, docs: string, run: Run, stopped: boolean, runner: Runner): { file: string; first: string } {
+  const file = join(runDir(project, run.id), 'pr-body.md');
+  assertInside(project, file);
+  const en = reportOf(project, docs, run, stopped, runner, { forPr: true, lang: 'en' });
+  putFile(file, pullRequestBody(project, docsOpt, run, en.text));
+  return { file, first: en.first };
+}
+
 /** One POSIX shell word for the copy-paste line: plain text as it is, anything else in single quotes (a quote inside is written '\''). parseRun checks only that base.branch and base.sha are text, so a hand edit can put any character there. */
 const shellWord = (v: string): string => (/^[A-Za-z0-9_./:=@%+-]+$/.test(v) ? v : `'${v.replace(/'/g, "'\\''")}'`);
 
@@ -430,13 +438,11 @@ export function autopilotPr(target: string, id: string | undefined, o: { docs?: 
   somethingToShip(project, r, run, false);
   if (r.pr !== '') { io.stdout(`autopilot pr: the pull request is already open: ${r.pr}\n`); return 0; }
   const docs = docsLocation(target, o.docs).abs;
-  const report = reportOf(project, docs, r, false).text;
   const dir = runDir(project, r.id);
   assertInside(project, join(dir, 'report.md'));
-  putFile(join(dir, 'report.md'), report);
-  const file = join(dir, 'pr-body.md');
-  assertInside(project, file);
-  putFile(file, pullRequestBody(project, o.docs, r, report));
+  putFile(join(dir, 'report.md'), reportOf(project, docs, r, false, run).text);
+  // the description of the pull request is English whatever the chat language: the report file stays in the chat language
+  const { file } = writePrBody(project, o.docs, docs, r, false, run);
   const done = r.stories.filter((x) => x.state === 'done').length;
   const parked = r.stories.filter((x) => x.state === 'parked').length;
   const title = `autopilot ${r.id}: ${done} of ${r.stories.length} stories done${parked > 0 ? `, ${parked} parked` : ''}`;

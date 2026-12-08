@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { autopilotRuns } from '../src/hooks/core/autopilot-cmds.mjs';
 import { warningOf } from '../src/lib/autopilot-plan.js';
 import { cli, planFile, read, setPlanStatus, storyFile, write } from './item-fixture.js';
-import { gitProject, OWNER, runFile, startRun } from './autopilot-fixture.js';
+import { AT_TERMINAL, gitProject, OWNER, runFile, startRun } from './autopilot-fixture.js';
 import { gitState, snapshot } from './autopilot-readonly.js';
 
 /** A feature item as `item new` makes it, its routing reason set to `reason`. */
@@ -88,7 +88,7 @@ test('plan refuses an unknown story, a story listed twice, one that is over, a l
   assert.equal(gitState(dir), git);
   setPlanStatus(dir, 'Paused');
   assert.match((await cli(dir, ['autopilot', 'plan', '--stories', 'foo'])).err, /story foo is Paused/, 'the same refusal as start');
-  assert.match((await cli(dir, ['autopilot', 'start', '--by', OWNER, '--stories', 'foo'])).err, /story foo is Paused/);
+  assert.match((await cli(dir, ['autopilot', 'start', '--by', OWNER, '--stories', 'foo'], AT_TERMINAL)).err, /story foo is Paused/);
 });
 
 test('plan refuses a story that a live run already holds, as start does, and a stopped run holds nothing (AC-01)', async () => {
@@ -106,14 +106,14 @@ test('start prints the same WARNING lines before its record and never refuses be
   const dir = await gitProject();
   await story(dir, 'small', 'bounded', 'one label');
   const planned = await cli(dir, ['autopilot', 'plan', '--stories', 'foo,small']);
-  const r = await cli(dir, ['autopilot', 'start', '--by', OWNER, '--stories', 'foo,small', '--id', 'run-one']);
+  const r = await cli(dir, ['autopilot', 'start', '--by', OWNER, '--stories', 'foo,small', '--id', 'run-one'], AT_TERMINAL);
   assert.equal(r.code, 0, r.err);
   assert.deepEqual(warnings(r.out), warnings(planned.out));
   assert.deepEqual(warnings(r.out), ['WARNING foo: architectural, no escalator named']);
   assert.ok(r.out.indexOf('WARNING foo') < r.out.indexOf('autopilot start: run run-one authorized by'), 'the warnings come before the record output');
   const quiet = await gitProject();
   await story(quiet, 'small', 'bounded', 'one label');
-  const none = await cli(quiet, ['autopilot', 'start', '--by', OWNER, '--stories', 'small', '--id', 'run-one']);
+  const none = await cli(quiet, ['autopilot', 'start', '--by', OWNER, '--stories', 'small', '--id', 'run-one'], AT_TERMINAL);
   assert.equal(none.code, 0, none.err);
   assert.deepEqual(warnings(none.out), []);
 });
@@ -134,7 +134,7 @@ test('plan refuses while a run record is unreadable, as start does, with the sam
   assert.equal(r.code, 2);
   assert.match(r.err, /run run-one has an unreadable run record .*; no run starts while such a record is there/);
   assert.equal(r.out, '');
-  const s = await cli(dir, ['autopilot', 'start', '--by', OWNER, '--stories', 'foo']);
+  const s = await cli(dir, ['autopilot', 'start', '--by', OWNER, '--stories', 'foo'], AT_TERMINAL);
   assert.equal(s.err, r.err, 'the same words as start');
   assert.equal(snapshot(dir), before);
   assert.equal(gitState(dir), git);

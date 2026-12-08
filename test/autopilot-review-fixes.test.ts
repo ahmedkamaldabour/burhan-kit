@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { person } from '../src/lib/approve.js';
 import { parseRun } from '../src/hooks/core/autopilot-run.mjs';
 import { cli, read, write } from './item-fixture.js';
-import { gitProject, OWNER, passQc, realCommit, runDirOf, runFile, startRun } from './autopilot-fixture.js';
+import { AT_TERMINAL, gitProject, OWNER, passQc, realCommit, runDirOf, runFile, startRun } from './autopilot-fixture.js';
 import { notOnWindows } from './helpers.js';
 
 // Review findings 2, 3 and 4 of sub-unit 1 (027-autopilot-mode).
@@ -26,7 +26,7 @@ test('a run record cut short is unreadable: status and the commands name it, not
   const park = await cli(dir, ['autopilot', 'park', 'run-one', 'foo', '--reason', 'a reason of three words']);
   assert.equal(park.code, 2);
   assert.match(park.err, /unreadable run record/);
-  const next = await cli(dir, ['autopilot', 'start', '--by', OWNER, '--stories', 'foo', '--id', 'run-two']);
+  const next = await cli(dir, ['autopilot', 'start', '--by', OWNER, '--stories', 'foo', '--id', 'run-two'], AT_TERMINAL);
   assert.equal(next.code, 2);
   assert.match(next.err, /unreadable run record/);
   const stop = await cli(dir, ['autopilot', 'stop', 'run-one', '--reason', 'the record is cut']);
@@ -79,7 +79,7 @@ test('the run record is replaced by a rename, not written into: a read-only reco
 test('an owner name that carries the stamp word is refused anywhere in the name, in any case, spelling or width (review 4)', async () => {
   for (const by of ['Ahmed pre-authorized by X', 'Ahmed PRE-AUTHORIZED', 'Ahmed pre‑authorized', 'Ahmed ｐｒｅ-authorized', 'Ahmed pre authorized']) {
     const dir = await gitProject();
-    const r = await cli(dir, ['autopilot', 'start', '--by', by, '--stories', 'foo', '--id', 'run-one']);
+    const r = await cli(dir, ['autopilot', 'start', '--by', by, '--stories', 'foo', '--id', 'run-one'], AT_TERMINAL);
     assert.equal(r.code, 2, by);
     assert.match(r.err, /--by/, by);
     assert.equal(existsSync(runDirOf(dir)), false, by);
@@ -88,11 +88,11 @@ test('an owner name that carries the stamp word is refused anywhere in the name,
 
 test('an owner name is one to four words of letters, digits and . _ \' - (review 4)', async () => {
   const dir = await gitProject();
-  const long = await cli(dir, ['autopilot', 'start', '--by', 'Ahmed Ali Hassan Nabil Saad', '--stories', 'foo', '--id', 'run-one']);
+  const long = await cli(dir, ['autopilot', 'start', '--by', 'Ahmed Ali Hassan Nabil Saad', '--stories', 'foo', '--id', 'run-one'], AT_TERMINAL);
   assert.equal(long.code, 2);
   assert.match(long.err, /--by/);
   assert.equal(existsSync(runDirOf(dir)), false);
-  const four = await cli(dir, ['autopilot', 'start', '--by', 'Ahmed Ali Hassan Nabil', '--stories', 'foo', '--id', 'run-one']);
+  const four = await cli(dir, ['autopilot', 'start', '--by', 'Ahmed Ali Hassan Nabil', '--stories', 'foo', '--id', 'run-one'], AT_TERMINAL);
   assert.equal(four.code, 0, four.err);
 });
 
