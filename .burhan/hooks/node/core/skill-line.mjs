@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { itemBlock, itemResolved, itemRoute, itemSlugs, stateNow } from './lib.mjs';
-import { linkedItem, safeId } from './store.mjs';
+import { linkedItem, markSkillTold, safeId, skillTold } from './store.mjs';
 import { SKILLS, invokeText } from './skill-table.mjs';
 /** The environment the session store is read with: the project's config over the process environment (as session-gates and turn-audit). */
 export const storeEnv = (ctx) => ({ ...ctx.env, ...ctx.cfg });
@@ -63,3 +63,18 @@ export function skillLine(ctx) {
     }
 }
 export const skillLineText = (s) => `⚑ Skill (${s.label}): invoke ${invokeText(s.skill)} before you start.`;
+/** True the first time a line (`key`) is due for the session's item in this session, and it is then marked as told; false once it was told. With no session id,
+ *  or on any error, it is true: the line is said, as before. A compaction forgets the marks (session-gates), so the line is said once again after it. */
+export function sayOnce(ctx, key) {
+    try {
+        const session = ctx.ev.get('.session');
+        const item = currentItem(ctx).item || '-';
+        if (skillTold(ctx.project, session, item, key, storeEnv(ctx)))
+            return false;
+        markSkillTold(ctx.project, session, item, key, storeEnv(ctx));
+        return true;
+    }
+    catch {
+        return true;
+    }
+}

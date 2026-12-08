@@ -1,6 +1,6 @@
 /** Whole-turn audit (ported from the 0.2 bash turn-audit.sh). */
 import { evidenceRecord } from './ledger.mjs';
-import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { ere, ereTest } from './ere.mjs';
 import { itemBlock, itemField, itemForTurn, itemResolved, itemRoute, itemSlugs, relPath, stateNow, turnEditFiles } from './lib.mjs';
@@ -17,7 +17,8 @@ import { deviations, executableHash, openDeviations, overallStatus, recordedHash
 import { routeOf, stageOf } from './item-stage.mjs';
 import { SKILLS, phaseSkillRe } from './skill-table.mjs';
 import { AUTOPILOT_DIR, fenceRuns } from './autopilot-run.mjs';
-import { autopilotRuns, fenceBreaks, PROTECTED_BRANCHES } from './autopilot-cmds.mjs';
+import { latestQcText, plainText } from './item-read.mjs';
+import { autopilotRuns, decisionRuns, fenceBreaks, PROTECTED_BRANCHES } from './autopilot-cmds.mjs';
 const CLAIM = '(^|[^[:alnum:]_])(done|fixed|passing|passes|complete|completed|works now)([^[:alnum:]_]|$)|✅|(^|[[:space:][:punct:]])(خلص|خلصت|اتصلح)([[:space:][:punct:]]|$)';
 const PERFORMED = '[^·<>]*[^·<>[:space:]] · [^·<>]*[^·<>[:space:]] · (fresh subagent|other agent|human|same session)';
 const negations = [
@@ -184,10 +185,12 @@ const gateE = (audit) => {
     }
     return stale.length === 0 ? [] : [`⚠ STALE-STATUS GATE: ${stale.join(', ')} says both pending (status Draft/Planned) and done (✅ Reviewed/Completed, or a Completed/Resolved/QC PASS status). Fix the status line that was never revisited.`];
 };
+/** A line of the turn's text that starts with the patch routing line (`patch — <reason>`). */
+const PATCH_LINE = '^[[:space:]>*_-]*patch\\**[[:space:]]*(—|–)';
 /** The patch lane: a `patch — <reason>` routing line this turn, the item's route a patch when an item applies, and no
  *  sensitive path written (WORKFLOW §3). Shared by the skill gate and the baseline gate. */
 const patchTurn = (audit) => {
-    let patch = ereTest('^[[:space:]>*_-]*patch\\**[[:space:]]*(—|–)', audit.text, { i: true });
+    let patch = ereTest(PATCH_LINE, audit.text, { i: true });
     if (patch && resolvedSlug(audit) !== '')
         patch = ['change / patch', 'bug / patch', 'refactor / patch'].includes(itemRoute(resolvedItemNow(audit)));
     if (patch && (audit.ctx.cfg.WF_SENSITIVE_REGEX ?? '') !== '' && matches(audit.ctx.cfg.WF_SENSITIVE_REGEX ?? '', audit.written.join('\n')))
@@ -361,17 +364,6 @@ const gateBaseline = (audit) => {
     return [gateLine(story && code ? 'a story was written and code was edited' : story ? 'a story was written' : 'code was edited', state)];
 };
 // ---- Item files, stage and approvals (workflow-engine) ---------------------
-/** A plain file's text under the project, or null (a missing file, a folder, a link: a link could lead outside the project). */
-const plainText = (project, rel) => {
-    try {
-        const path = join(project, rel);
-        const st = lstatSync(path);
-        return st.isFile() ? readFileSync(path, 'utf8') : null;
-    }
-    catch {
-        return null;
-    }
-};
 /** A file the shell wrote that looks new: made and last written within two seconds (an old file that was appended to has a long gap). A guess, used only
  *  where the pre-write marker (which exists only with the skills setting) is missing. */
 const looksNew = (project, rel) => {
@@ -381,17 +373,6 @@ const looksNew = (project, rel) => {
     }
     catch {
         return false;
-    }
-};
-/** The text of the item's latest QC report: `<slug>-qc-rN.md` with the highest N, else `<slug>-qc.md`. */
-const latestQcText = (project, dir, slug) => {
-    try {
-        const re = new RegExp(`^${escapeEre(slug)}-qc(?:-r(\\d+))?\\.md$`);
-        const best = readdirSync(join(project, dir, 'reviews')).map((name) => ({ name, n: re.exec(name) })).filter((x) => x.n !== null).sort((a, b) => Number(b.n[1] ?? 1) - Number(a.n[1] ?? 1))[0];
-        return best === undefined ? null : plainText(project, `${dir}/reviews/${best.name}`);
-    }
-    catch {
-        return null;
     }
 };
 const MAX_FAULTS = 5;
@@ -542,13 +523,15 @@ const stripHeredocs = (cmd) => {
 };
 const TEXT_ONLY_CMD = /^\s*(?:echo|printf|grep|egrep|rg|cat|head|tail|less|man|git|gh|curl|wget|sed|awk)\b/;
 // ---- Autopilot (phases/autopilot.md) ----------------------------------------------------------------------------
+/** The report of a turn that ran `burhan autopilot start`; `burhan footprint` measures it. */
+export const AUTOPILOT_START_REPORT = "⚠ AUTOPILOT START: this turn ran `burhan autopilot start`, which records the owner's advance authorization (WORKFLOW §4 D). It is the owner's command. If the owner did not run it, say so now and stop the run: burhan autopilot stop <run id>.";
 /** An authorization the owner recorded in advance lets the agent approve; these reports are the part the kit cannot refuse. They state what the turn's own commands and writes show (a command that ran, a file that was written by hand): they never
  *  guess who typed a command or what the owner meant, and they never stop anything. */
 const gateAutopilot = (audit) => {
     const out = [];
     const ok = audit.cmds.filter((cmd) => !failedRunOf(audit, cmd));
     if (autopilotRuns(ok).includes('start'))
-        out.push("⚠ AUTOPILOT START: this turn ran `burhan autopilot start`, which records the owner's advance authorization (WORKFLOW §4 D). It is the owner's command. If the owner did not run it, say so now and stop the run: burhan autopilot stop <run id>.");
+        out.push(AUTOPILOT_START_REPORT);
     const hand = [...new Set(audit.written)].filter((file) => file.startsWith(`${AUTOPILOT_DIR}/`) && /\/(run\.json|approvals\.jsonl|decided\.jsonl)$/.test(file));
     if (hand.length > 0)
         out.push(`⚠ AUTOPILOT RECORD: ${hand.map((file) => `\`${file}\``).join(', ')} ${hand.length === 1 ? 'was' : 'were'} written by hand this turn. Only burhan autopilot commands write a run's record and its lists; a hand-written record is no authorization. Tell the owner.`);
@@ -560,7 +543,46 @@ const gateAutopilot = (audit) => {
     }
     return out;
 };
-const gates = [gateA, gateB, gateD, gateE, gateF, gateG, gateI, gateJ, gateH, gateBaseline, gateContract, gateStage, gateDeviation, gateAutopilot];
+// ---- Decisions the turn's shell ran, and the patch lane ----------------------------------------------------------
+/** A command's text as a report quotes it: one line, no backtick, and a longer text cut to 59 characters and an ellipsis. */
+const quoted = (text) => { const t = text.replace(/[`\r\n\t]/g, ' ').trim(); return t.length > 60 ? `${t.slice(0, 59)}…` : t; };
+/** Up to five files in backticks, then how many more. */
+const fileList = (files) => `${files.slice(0, 5).map((f) => `\`${f}\``).join(', ')}${files.length > 5 ? ` and ${files.length - 5} more` : ''}`;
+/** An approval, a finding decision and a deviation decision are the owner's (WORKFLOW §4 D); the agent may run the command with the owner's name once the
+ *  owner said yes in the chat. Each such run of the turn is named with its item and name, so the owner sees it: a report of what ran, never a judgement of
+ *  who said it, and it never stops anything. A run under an autopilot authorization (`--under`) and a failed run are not named. */
+const gateDecisions = (audit) => {
+    const runs = decisionRuns(audit.cmds.filter((cmd) => !failedRunOf(audit, cmd)));
+    if (runs.length === 0)
+        return [];
+    return [ownerDecisionReport(runs)];
+};
+/** The OWNER DECISION report for the runs (at most five named, then how many more); `burhan footprint` measures it with one run. */
+export const ownerDecisionReport = (runs) => {
+    const shown = runs.slice(0, 5).map((r) => `\`burhan ${quoted(r.command)}\` for ${r.item === '' ? 'no named item' : quoted(r.item)} with --by ${quoted(r.by)}`);
+    return `⚠ OWNER DECISION: this turn ran ${shown.join('; ')}${runs.length > 5 ? `; and ${runs.length - 5} more` : ''}. Each writes the owner's decision in the item files under that name (WORKFLOW §4 D). Owner: was this your word? If not, say so now: the files keep it until it is undone.`;
+};
+/** The patch lane is one obvious change (WORKFLOW §3). A turn with the patch routing line that changed more than one code file (test files not counted), or a
+ *  file the sensitive pattern names, is named with its files. It only reports: the lane and its silence for the other gates stay as they are. */
+const gatePatch = (audit) => {
+    if (!ereTest(PATCH_LINE, audit.text, { i: true }))
+        return [];
+    const files = [...new Set([...audit.written, ...audit.subWritten])].sort(codePointCompare);
+    const cfg = audit.ctx.cfg;
+    const code = files.filter((file) => matches(cfg.WF_CODE_REGEX ?? '', file) && !matches(cfg.WF_TEST_REGEX ?? '', file));
+    const sensitive = files.filter((file) => matches(cfg.WF_SENSITIVE_REGEX ?? '', file));
+    const what = [];
+    if (code.length > 1)
+        what.push(patchCodeFiles(code));
+    if (sensitive.length > 0)
+        what.push(`${sensitive.length === 1 ? 'a file' : `${sensitive.length} files`} the sensitive pattern names (${fileList(sensitive)})`);
+    return what.length === 0 ? [] : [patchLaneReport(what)];
+};
+/** The PATCH LANE report for what the turn changed; `burhan footprint` measures it with two code files. */
+export const patchLaneReport = (what) => `⚠ PATCH LANE: this turn has the patch routing line and changed ${what.join(' and ')}. A patch is one obvious change with no escalator and nothing sensitive (WORKFLOW §3); if this is more, route it with burhan item new (scope bounded) and tell the owner.`;
+/** The `what` part of the PATCH LANE report for code files: `burhan footprint` builds its example with it. */
+export const patchCodeFiles = (code) => `${code.length} code files (${fileList(code)})`;
+const gates = [gateA, gateB, gateD, gateE, gateF, gateG, gateI, gateJ, gateH, gateBaseline, gateContract, gateStage, gateDeviation, gateAutopilot, gateDecisions, gatePatch];
 export const turnAudit = (ctx) => {
     const auditCtx = { ...ctx, env: { ...ctx.env, ...ctx.cfg } };
     try {
