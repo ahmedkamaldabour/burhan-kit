@@ -2,7 +2,8 @@
 # The router's skill line: one mandatory line, from the item's phase (its files), not from the prompt's words.
 . "$(dirname "$0")/../lib.sh"; . "$(dirname "$0")/helpers.sh"
 S=prompt-router
-r() { core $S "$(ev "$(jq -cn --arg p "$1" '{event:"prompt",prompt:$p,session:"s1"}')")" | jq -r '.message // empty'; }
+# No session id: nothing is remembered, so every call shows the line of the phase (the once-per-session rule is test/hooks/say-once.test.ts).
+r() { core $S "$(ev "$(jq -cn --arg p "$1" '{event:"prompt",prompt:$p}')")" | jq -r '.message // empty'; }
 echo "skill line (prompt-router)"
 
 # item <slug> [story-status] [plan-status] [route]: a state block and the item's files under $P/$DOCS

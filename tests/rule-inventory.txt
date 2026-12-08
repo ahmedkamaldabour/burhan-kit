@@ -315,3 +315,7 @@ R313|phases/enforcement.md|refuses to run when stdin or stdout is not a terminal
 R314|phases/autopilot.md|`start` refuses when stdin or stdout is not a terminal
 R315|phases/enforcement.md|prints the first lines of `burhan guide` for the session's item
 R316|phases/enforcement.md|after a compaction (Claude Code) it forgets which skills the session used
+R317|phases/enforcement.md|said once per session for each item and skill and again after a compaction
+R318|phases/enforcement.md|Test-first reminder with the first code edit per session and item
+R319|phases/enforcement.md|Re-injects the short gates (this session's values and the few rules a session needs back after a compaction
+R320|phases/enforcement.md|it shows the last 20 lines of the output after a pass and all of it after a failure

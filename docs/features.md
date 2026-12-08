@@ -57,7 +57,7 @@ A `spike` is exploratory: only an investigation or a bug diagnosis may be one, a
 
 ### Test-first and sensitive-path nudges
 - **What it is:** after a code file is edited (not a test file) a short reminder to write the failing test first; after a file matching `WF_SENSITIVE_REGEX` is edited, your own note (`WF_SENSITIVE_NOTE`).
-- **When it shows up:** right after the edit.
+- **When it shows up:** right after the first code edit of a task in a session (a subagent gets its own), and once again after a compaction; the sensitive-path note after every such edit.
 - **Example:** `Code changed — was the failing test written FIRST? If not, test-first was skipped: say so. Then run only the affected test file and the fast check.`
 - **Limit:** needs `WF_CODE_REGEX` (and `WF_TEST_REGEX`); with them empty the reminder stays silent.
 

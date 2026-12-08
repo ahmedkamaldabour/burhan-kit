@@ -52,7 +52,7 @@ for needle in 'approve story|plan|qc' 'deviation resolve' 'finding decide' 'find
 done
 
 echo "the places that point at it"
-check "session start's MODE line says what autopilot is" "$(cat kit/hooks/core/gates.txt)" has "autopilot: only inside a live advance authorization the owner recorded with burhan autopilot start; the agent then approves with --under, carries a queue of stories to a draft pull request, and never merges, tags, publishes or works on main (phases/autopilot.md)."
+check "session start's MODE line says what autopilot is" "$(cat kit/hooks/core/gates.txt)" has "autopilot: only inside a live advance authorization the owner recorded (phases/autopilot.md)."
 check "stage-build: the modes say autopilot is not set like the others" "$(norm < kit/phases/stage-build.md)" has "**\`autopilot\` is not set like \`step\` and \`auto\`:** only the owner's \`burhan autopilot start\` makes it exist, and only for the stories it names"
 check "stage-build: the checkpoint is answered in advance for the run's branch" "$(norm < kit/phases/stage-build.md)" has "A live autopilot run answers the checkpoint in advance, for its own branch only"
 check "close-out: the push and the pull request of a run go through the guarded commands" "$(norm < kit/phases/close-out.md)" has '**Inside a live autopilot run** the owner'"'"'s authorization covers the push of the run'"'"'s own branch and one draft pull request'

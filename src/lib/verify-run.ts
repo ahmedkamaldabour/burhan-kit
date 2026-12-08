@@ -48,9 +48,9 @@ export function launchFor(argv: string[], o: { platform: NodeJS.Platform; env: E
   return { file: envValue(o.env, 'COMSPEC') ?? 'cmd.exe', args: ['/d', '/s', '/c', `"${line}"`], verbatim: true };
 }
 
-/** Starts `launch` in `cwd` with its output on this terminal, and says how it ended. */
-export function runLaunch(launch: Launch, cwd: string, env?: Env): RunResult {
-  const r = spawnSync(launch.file, launch.args, { cwd, stdio: 'inherit', shell: false, windowsVerbatimArguments: launch.verbatim, ...(env !== undefined ? { env: env as NodeJS.ProcessEnv } : {}) });
+/** Starts `launch` in `cwd` and says how it ended. Its output goes to this terminal, or, with `out` (an open file), stdout and stderr both go to that file. */
+export function runLaunch(launch: Launch, cwd: string, env?: Env, out?: number): RunResult {
+  const r = spawnSync(launch.file, launch.args, { cwd, stdio: out === undefined ? 'inherit' : ['inherit', out, out], shell: false, windowsVerbatimArguments: launch.verbatim, ...(env !== undefined ? { env: env as NodeJS.ProcessEnv } : {}) });
   if (r.error !== undefined) return { exit: null, status: 'not-started', why: (r.error as NodeJS.ErrnoException).code ?? r.error.message };
   if (r.status === null) return { exit: null, status: 'failed', why: `ended by ${r.signal ?? 'a signal'}` };
   return { exit: r.status, status: r.status === 0 ? 'ok' : 'failed' };

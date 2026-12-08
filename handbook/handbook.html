@@ -193,7 +193,7 @@ ul,ol{padding-right:1.4em;padding-left:0}
 <h3>إثبات “done”</h3>
 <p>الـ hooks بتشتغل على Node، من غير bash ولا <code>jq</code>، وكل واحد بيفشل مفتوح. لما turn يعدّل كود ويقول إنه خلّص، <code>turn-audit</code> بيتأكد إن أمر دليل ناجح اتشغّل بعد آخر تعديل كود؛ وبيعلّم كمان على state قديم وكود قبل baseline متقرر وskills متخطّاة وإثبات QC ضعيف وعقود ملفات مهام مكسورة.</p>
 <pre>⚠ VERIFICATION GATE: completion was claimed, but the last run of `npm test 2>&amp;1 | tail -15` was blocked and never ran. Run it, show the output — or retract the claim.</pre>
-<p><code>verify &lt;slug&gt; -- &lt;command&gt;</code> بيشغّل أمر الإثبات بنفسه وبيسجّل exit code بتاعه في <code>NNN-slug-verify.jsonl</code>؛ و<code>item finish</code> بيقبل التسجيل ده، فمشروع من غير hooks بردو بياخد إثبات مسجّل. وبيرفض مهمة ماوصلتش للـ build. الـ ledger برّه المشروع، تحت <code>~/.local/state/burhan/evidence/</code>: تعديلات متبلّغ عنها وسطور أوامر وexit codes، مش output الأوامر أبدًا. <code>evidence --item &lt;slug&gt;</code> بيطبعه، وزي <code>guide</code> بيخلص بسطر <code>full run:</code>: فيه run ناجح للـ suite كلها بعد آخر تعديل كود ولا لأ (بيحتاج <code>WF_FULL_TEST_REGEX</code>).</p>
+<p><code>verify &lt;slug&gt; -- &lt;command&gt;</code> بيشغّل أمر الإثبات بنفسه وبيسجّل exit code بتاعه في <code>NNN-slug-verify.jsonl</code>، وبيطبع آخر 20 سطر من الـ output لو نجح وكل الـ output لو فشل، والنسخة الكاملة في <code>.burhan/local/verify/&lt;slug&gt;.log</code>؛ و<code>item finish</code> بيقبل التسجيل ده، فمشروع من غير hooks بردو بياخد إثبات مسجّل. وبيرفض مهمة ماوصلتش للـ build. الـ ledger برّه المشروع، تحت <code>~/.local/state/burhan/evidence/</code>: تعديلات متبلّغ عنها وسطور أوامر وexit codes، مش output الأوامر أبدًا. <code>evidence --item &lt;slug&gt;</code> بيطبعه، وزي <code>guide</code> بيخلص بسطر <code>full run:</code>: فيه run ناجح للـ suite كلها بعد آخر تعديل كود ولا لأ (بيحتاج <code>WF_FULL_TEST_REGEX</code>).</p>
 <p class="source"><b>المصدر:</b> <code>README.md</code> (Proof, Reference) · <code>docs/features.md</code> · <code>kit/phases/skills.md</code> · <code>kit/phases/enforcement.md</code> · <code>kit/skills/shared/</code></p>
 </section>
 
@@ -237,6 +237,7 @@ ul,ol{padding-right:1.4em;padding-left:0}
 <tr><td><code>evidence [--item &lt;slug&gt;]</code></td><td>الـ ledger: كل أمر بـ exit code بتاعه</td></tr>
 <tr><td><code>pr-body --item &lt;slug&gt;</code></td><td>وصف pull request من ملفات المهمة</td></tr>
 <tr><td><code>inspect [dir]</code></td><td>نظرة للقراءة بس على الشجرة، بالأسماء بس</td></tr>
+<tr><td><code>footprint [dir]</code></td><td>للقراءة بس: اللي برهان بيحطه في context الـ agent، بالـ bytes وبعدد tokens تقديري</td></tr>
 <tr><td><code>memory check [dir]</code></td><td>يفحص ذاكرة المشروع؛ exit 1 عند fail</td></tr>
 <tr><td><code>memory status [dir]</code></td><td>كل fact: fresh أو changed أو missing أو unchecked</td></tr>
 <tr><td><code>memory affected [dir] --since &lt;ref&gt;</code></td><td>الـ facts اللي ملفاتها اتغيّرت من git ref</td></tr>

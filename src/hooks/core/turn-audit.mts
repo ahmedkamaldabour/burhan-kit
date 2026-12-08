@@ -18,7 +18,7 @@ import { routeOf, stageOf } from './item-stage.mjs';
 import { SKILLS, phaseSkillRe, type Phase } from './skill-table.mjs';
 import { AUTOPILOT_DIR, fenceRuns } from './autopilot-run.mjs';
 import { latestQcText, plainText } from './item-read.mjs';
-import { autopilotRuns, decisionRuns, fenceBreaks, PROTECTED_BRANCHES } from './autopilot-cmds.mjs';
+import { autopilotRuns, decisionRuns, fenceBreaks, PROTECTED_BRANCHES, type DecisionRun } from './autopilot-cmds.mjs';
 
 const CLAIM = '(^|[^[:alnum:]_])(done|fixed|passing|passes|complete|completed|works now)([^[:alnum:]_]|$)|✅|(^|[[:space:][:punct:]])(خلص|خلصت|اتصلح)([[:space:][:punct:]]|$)';
 const PERFORMED = '[^·<>]*[^·<>[:space:]] · [^·<>]*[^·<>[:space:]] · (fresh subagent|other agent|human|same session)';
@@ -471,12 +471,14 @@ const stripHeredocs = (cmd: string): string => {
 const TEXT_ONLY_CMD = /^\s*(?:echo|printf|grep|egrep|rg|cat|head|tail|less|man|git|gh|curl|wget|sed|awk)\b/;
 
 // ---- Autopilot (phases/autopilot.md) ----------------------------------------------------------------------------
+/** The report of a turn that ran `burhan autopilot start`; `burhan footprint` measures it. */
+export const AUTOPILOT_START_REPORT = "⚠ AUTOPILOT START: this turn ran `burhan autopilot start`, which records the owner's advance authorization (WORKFLOW §4 D). It is the owner's command. If the owner did not run it, say so now and stop the run: burhan autopilot stop <run id>.";
 /** An authorization the owner recorded in advance lets the agent approve; these reports are the part the kit cannot refuse. They state what the turn's own commands and writes show (a command that ran, a file that was written by hand): they never
  *  guess who typed a command or what the owner meant, and they never stop anything. */
 const gateAutopilot: Gate = (audit) => {
   const out: string[] = [];
   const ok = audit.cmds.filter((cmd) => !failedRunOf(audit, cmd));
-  if (autopilotRuns(ok).includes('start')) out.push("⚠ AUTOPILOT START: this turn ran `burhan autopilot start`, which records the owner's advance authorization (WORKFLOW §4 D). It is the owner's command. If the owner did not run it, say so now and stop the run: burhan autopilot stop <run id>.");
+  if (autopilotRuns(ok).includes('start')) out.push(AUTOPILOT_START_REPORT);
   const hand = [...new Set(audit.written)].filter((file) => file.startsWith(`${AUTOPILOT_DIR}/`) && /\/(run\.json|approvals\.jsonl|decided\.jsonl)$/.test(file));
   if (hand.length > 0) out.push(`⚠ AUTOPILOT RECORD: ${hand.map((file) => `\`${file}\``).join(', ')} ${hand.length === 1 ? 'was' : 'were'} written by hand this turn. Only burhan autopilot commands write a run's record and its lists; a hand-written record is no authorization. Tell the owner.`);
   const runs = fenceRuns(audit.ctx.project);
@@ -499,8 +501,13 @@ const fileList = (files: string[]): string => `${files.slice(0, 5).map((f) => `\
 const gateDecisions: Gate = (audit) => {
   const runs = decisionRuns(audit.cmds.filter((cmd) => !failedRunOf(audit, cmd)));
   if (runs.length === 0) return [];
+  return [ownerDecisionReport(runs)];
+};
+
+/** The OWNER DECISION report for the runs (at most five named, then how many more); `burhan footprint` measures it with one run. */
+export const ownerDecisionReport = (runs: DecisionRun[]): string => {
   const shown = runs.slice(0, 5).map((r) => `\`burhan ${quoted(r.command)}\` for ${r.item === '' ? 'no named item' : quoted(r.item)} with --by ${quoted(r.by)}`);
-  return [`⚠ OWNER DECISION: this turn ran ${shown.join('; ')}${runs.length > 5 ? `; and ${runs.length - 5} more` : ''}. Each writes the owner's decision in the item files under that name (WORKFLOW §4 D). Owner: was this your word? If not, say so now: the files keep it until it is undone.`];
+  return `⚠ OWNER DECISION: this turn ran ${shown.join('; ')}${runs.length > 5 ? `; and ${runs.length - 5} more` : ''}. Each writes the owner's decision in the item files under that name (WORKFLOW §4 D). Owner: was this your word? If not, say so now: the files keep it until it is undone.`;
 };
 
 /** The patch lane is one obvious change (WORKFLOW §3). A turn with the patch routing line that changed more than one code file (test files not counted), or a
@@ -512,10 +519,15 @@ const gatePatch: Gate = (audit) => {
   const code = files.filter((file) => matches(cfg.WF_CODE_REGEX ?? '', file) && !matches(cfg.WF_TEST_REGEX ?? '', file));
   const sensitive = files.filter((file) => matches(cfg.WF_SENSITIVE_REGEX ?? '', file));
   const what: string[] = [];
-  if (code.length > 1) what.push(`${code.length} code files (${fileList(code)})`);
+  if (code.length > 1) what.push(patchCodeFiles(code));
   if (sensitive.length > 0) what.push(`${sensitive.length === 1 ? 'a file' : `${sensitive.length} files`} the sensitive pattern names (${fileList(sensitive)})`);
-  return what.length === 0 ? [] : [`⚠ PATCH LANE: this turn has the patch routing line and changed ${what.join(' and ')}. A patch is one obvious change with no escalator and nothing sensitive (WORKFLOW §3); if this is more, route it with burhan item new (scope bounded) and tell the owner.`];
+  return what.length === 0 ? [] : [patchLaneReport(what)];
 };
+
+/** The PATCH LANE report for what the turn changed; `burhan footprint` measures it with two code files. */
+export const patchLaneReport = (what: string[]): string => `⚠ PATCH LANE: this turn has the patch routing line and changed ${what.join(' and ')}. A patch is one obvious change with no escalator and nothing sensitive (WORKFLOW §3); if this is more, route it with burhan item new (scope bounded) and tell the owner.`;
+/** The `what` part of the PATCH LANE report for code files: `burhan footprint` builds its example with it. */
+export const patchCodeFiles = (code: string[]): string => `${code.length} code files (${fileList(code)})`;
 
 const gates: Gate[] = [gateA, gateB, gateD, gateE, gateF, gateG, gateI, gateJ, gateH, gateBaseline, gateContract, gateStage, gateDeviation, gateAutopilot, gateDecisions, gatePatch];
 

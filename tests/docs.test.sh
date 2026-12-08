@@ -347,4 +347,11 @@ check "features: item close is described" "$(cat docs/features.md)" has '`item c
 check "features: the outcome list names Already satisfied" "$(cat docs/features.md)" has '`Superseded` or `Already satisfied`'
 check "the docs index template lists the new state" "$(cat kit/templates/docs-index.md)" has '· Superseded · Already satisfied'
 
+echo "token cost (034 AC-07): text only, no setting written"
+for phrase in '## What burhan costs in tokens' '`burhan footprint`' 'CLAUDE_AUTOCOMPACT_PCT_OVERRIDE' 'CLAUDE_CODE_AUTO_COMPACT_WINDOW' 'CLAUDE_CODE_SUBAGENT_MODEL' \
+  '`/usage`' 'Prompt cache (main)' 'for independence, not to save tokens' 'run by a command' 'burhan writes none of the settings below'; do
+  check "configuration.md states: $phrase" "$cfgdoc" has "$phrase"
+done
+check_eq "no kit or CLI file sets a Claude Code variable for compaction or the subagent model" "$(grep -rlE 'CLAUDE_AUTOCOMPACT_PCT_OVERRIDE|CLAUDE_CODE_AUTO_COMPACT_WINDOW|CLAUDE_CODE_SUBAGENT_MODEL' src kit 2>/dev/null)" ""
+
 t_summary

@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { run } from '../../src/hooks/main.mjs';
+import { kitDir } from '../../src/lib/kit.js';
 import { projectWithItem } from '../item-fixture.js';
 import { tmpDir } from '../helpers.js';
 
@@ -90,9 +91,10 @@ test('autopilot is read as the item\'s own Mode only: a configured default of au
   assert.match(await gates({ mode: 'bogus' }), /^• MODE: step — /m);
 });
 
-test('the MODE line says what autopilot is and that it never merges (AC-07)', async () => {
+test('the MODE line says what autopilot is; that a run never merges is in the core and in the line of a live run (AC-07, item 034 AC-04)', async () => {
   const out = await gates({});
-  assert.match(out, /autopilot: only inside a live advance authorization the owner recorded with burhan autopilot start; the agent then approves with --under, carries a queue of stories to a draft pull request, and never merges, tags, publishes or works on main \(phases\/autopilot\.md\)\./);
+  assert.match(out, /autopilot: only inside a live advance authorization the owner recorded \(phases\/autopilot\.md\)\./);
+  assert.match(readFileSync(join(kitDir(), 'WORKFLOW.md'), 'utf8'), /never merges, tags, publishes or touches `main`/);
 });
 
 // ---- the turn end -------------------------------------------------------------------------------------------------------------------

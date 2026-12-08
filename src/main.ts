@@ -34,6 +34,7 @@ import { guide } from './lib/guide.js';
 import { printAdvice } from './lib/skill-advice.js';
 import { memoryAffected, memoryCheck, memoryStatus } from './lib/memory.js';
 import { inspectCommand } from './lib/inspect.js';
+import { footprint } from './lib/footprint.js';
 import { homedir } from 'node:os';
 import { resolve } from 'node:path';
 import { statSync } from 'node:fs';
@@ -98,6 +99,8 @@ export const USAGE = `usage: burhan <command> [options]
   memory affected [dir] --since <ref>
                        the facts whose evidence files changed since <ref> (needs Git)
   doctor [dir]         read-only health check: runtime, install, config, hook wiring, state (exit 1 on a fail)
+  footprint [dir]      read-only: what burhan puts in an agent's context here (always-loaded files, session start, prompt and edit lines,
+                       turn-end reports, skills, phase files, commands, agents), in measured bytes and estimated tokens (bytes ÷ 4); runs no hook, writes nothing
   use <slug>           validate an in-Now item; the turn-end hook links this session
   item new <slug> --type <t> --scope <s> [--docs <path>]
                        create an item's files from the templates (by route), with **Contract:** 1, and its block in Now
@@ -298,6 +301,11 @@ export async function runCli(argv: string[], io: Io, setupFilesystem?: SetupFile
         const { positionals } = parseArgs({ args: rest, allowPositionals: true, strict: true, options: {} });
         if (positionals.length > 1) throw new BurhanError(`unexpected argument: ${positionals[1]}`);
         return doctor({ target: at(positionals[0]) }, io);
+      }
+      case 'footprint': {
+        const { positionals } = parseArgs({ args: rest, allowPositionals: true, strict: true, options: {} });
+        if (positionals.length > 1) throw new BurhanError(`unexpected argument: ${positionals[1]}`);
+        return footprint({ target: at(positionals[0]) }, io);
       }
       case 'inspect': {
         const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, strict: true, options: { json: { type: 'boolean' } } });

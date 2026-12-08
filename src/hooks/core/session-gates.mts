@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { itemBlock, itemField, itemResolved, itemRoute, itemSlugs, stateNow, type Check } from './lib.mjs';
+import { itemBlock, itemField, itemResolved, itemRoute, itemSlugs, stateNow, type Check, type Ctx } from './lib.mjs';
 import { kitCommand, kitMissing, privateLauncher, realKitProbe } from './kit-command.mjs';
 import { clearStateSnapshot, fingerprintSnapshot, forgetSkillMemory, linkedItem, safeId } from './store.mjs';
 import { itemStage } from './item-read.mjs';
@@ -77,15 +77,24 @@ const chatLanguage = (value: string | undefined): string => {
   return /^[\p{L}][\p{L}\p{M} ()-]{0,39}$/u.test(v) ? v : '';
 };
 
-export const sessionGates: Check = ({ cfg, project, ev, env }) => {
+/** Session start (also after compaction): the session's private markers are reset, then the start text is returned. */
+export const sessionGates: Check = (ctx) => {
+  const { cfg, project, ev, env } = ctx;
+  const storeEnv = { ...env, ...cfg };
+  clearStateSnapshot(project, ev.get('.session'), storeEnv);
+  fingerprintSnapshot(project, ev.get('.session'), cfg.WF_STATE_FILE ?? '', storeEnv);
+  if (ev.get('.source') === 'compact') forgetSkillMemory(project, ev.get('.session'), storeEnv);
+  return sessionStartLines(ctx);
+};
+
+/** The session-start text for the project's state, read only: no marker is written, so `burhan footprint` measures the same text a session gets.
+ *  The same state always gives the same bytes (no time, counter or random order), and the gates, which depend on the config only, come first. */
+export function sessionStartLines({ cfg, project, ev, env }: Ctx): string[] {
   const out: string[] = [];
   const now = stateNow(project, cfg).split('\n').map((line) => Array.from(line).slice(0, STATE_LINE_CHARS).join('')).join('\n');
   const slugs = itemSlugs(now);
   const storeEnv = { ...env, ...cfg };
   const item = itemResolved(now, linkedItem(project, ev.get('.session'), slugs, storeEnv));
-  clearStateSnapshot(project, ev.get('.session'), storeEnv);
-  fingerprintSnapshot(project, ev.get('.session'), cfg.WF_STATE_FILE ?? '', storeEnv);
-  if (ev.get('.source') === 'compact') forgetSkillMemory(project, ev.get('.session'), storeEnv);
   const active = item ? itemBlock(now, item) : now;
   // Autonomy mode: the item's **Mode:**, else WF_MODE_<TYPE>_<SCOPE> for its route, else WF_MODE_DEFAULT,
   // else step — exactly step | auto, anything else is step.
@@ -132,4 +141,4 @@ export const sessionGates: Check = ({ cfg, project, ev, env }) => {
   }
   out.push(...guideLines(project, cfg.WF_DOCS_DIR ?? '', item, route));
   return out;
-};
+}
