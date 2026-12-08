@@ -6,8 +6,8 @@ import { join } from 'node:path';
 export const AUTOPILOT_DIR = '.burhan/local/autopilot';
 export const RUN_FILE = 'run.json';
 export const STOP_FILE = 'STOP';
-/** A run id is also the end of a branch name and a folder name: lowercase letters, digits and hyphens. */
-export const RUN_ID = /^[a-z0-9][a-z0-9-]{2,39}$/;
+/** A run id is also the end of a branch name and a folder name: 3 to 80 lowercase letters, digits and hyphens (an id of an older run, at most 40, still reads). */
+export const RUN_ID = /^[a-z0-9][a-z0-9-]{2,79}$/;
 /** The owner's name in a record: plain text, as it reaches the agent's context at every session start. The name of a person, not of a tool or a sentence: one to four words, each of letters, digits and . _ ' -. */
 export const OWNER_NAME = /^(?=.*\p{L})[\p{L}\p{N}._'-]{1,30}(?: [\p{L}\p{N}._'-]{1,30}){0,3}$/u;
 /** A story id is a folder name of the docs location. */

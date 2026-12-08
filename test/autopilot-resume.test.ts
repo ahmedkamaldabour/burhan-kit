@@ -179,7 +179,7 @@ test('resume refuses an unknown id, an invalid id, no id and an unreadable recor
     assert.equal(r.out, '');
   };
   await refused(['run-nope'], /there is no run "run-nope" in this project \(burhan autopilot status lists the runs\)/);
-  await refused(['Bad_Id'], /a run id is needed: 3 to 40 lowercase letters, digits and hyphens/);
+  await refused(['Bad_Id'], /a run id is needed: 3 to 80 lowercase letters, digits and hyphens/);
   await refused([], /a run id is needed/);
   await refused(['run-broken'], /run run-broken has an unreadable run record \(run\.json does not read as a run\): nothing is authorized by it; burhan autopilot stop run-broken writes the stop mark/);
   const status = await cli(dir, ['autopilot', 'status', 'run-nope']);

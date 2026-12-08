@@ -92,4 +92,19 @@ check "features: the push after each finished story, the pull request at the end
 check "features: resume reads and revives nothing" "$feat" has '`burhan autopilot resume <run id>` reads an interrupted run, its item files and git'
 check "features: CI is not measured and the agent waits for none" "$feat" has 'neither is CI: the kit does not read checks and the agent waits for none, so you look at the pull request and tell the agent'
 check "features: the old line that nothing resumes is gone" "$feat" lacks 'does not resume an interrupted run by itself'
+echo "item 035: the run id says what the run is, and the report has a structure in the chat language"
+check "phase file: the run id is the date, the stories and the owner" "$phase" has "Without \`--id\` the run id says what the run is: the local date, each story's number with the first words of its name, and the owner's name"
+check "phase file: the report is in the chat language with local times" "$phase" has 'writes `report.md` in the chat language of the bindings (Arabic or English; story ids, commands and states stay in English), every time in local time with its zone named once'
+check "phase file: the pull request description is always English" "$phase" has 'The description of the draft pull request is that report in English, whatever the chat language:'
+check "phase file: report writes pr-body.md and the by-hand command reads it" "$phase" has '`autopilot report` writes it beside `report.md` as `pr-body.md`, and the by-hand `gh pr create` it gives after the kill switch or the deadline reads that file'
+check "phase file: the terminal line of report is English" "$phase" has 'The line the command prints in the terminal is English too.'
+check "features: the pull request description is always English" "$feat" has 'the pull request description is always English'
+check "phase file: one section per story, its state from its files and git" "$phase" has 'Then one section per story: its state read from its item files and git'
+check "phase file: what is wanted comes with exact commands" "$phase" has 'Then what is wanted from the owner, each with its exact command'
+check "stage-story: the report is the one file in the chat language" "$(norm < kit/phases/stage-story.md)" has 'the final report of an autopilot run is the one file the kit writes in the chat language (phases/autopilot.md)'
+check "features: the run id example" "$feat" has 'for example `2026-12-07-032-fix-agent-bypasses-034-token-savings-dev-dabour`'
+check "features: the report in your chat language with local times" "$feat" has 'writes the report you read first, in your chat language (Arabic or English; the pull request description is always English) with local times'
+check "configuration: the chat language sets the report language" "$(norm < docs/configuration.md)" has 'the final report of an autopilot run is written in it when it names Arabic (in English otherwise)'
+check "configuration: pr-body.md and the CLI output stay English" "$(norm < docs/configuration.md)" has "that run's pull request description \`pr-body.md\` and the CLI output stay English"
+check "features: report also writes an English pr-body.md" "$feat" has 'plus `pr-body.md`, an English pull request description you can pass to `gh pr create` when you open the pull request yourself; the summary line it prints is in English'
 t_summary

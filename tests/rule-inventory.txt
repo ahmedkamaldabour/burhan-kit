@@ -319,3 +319,6 @@ R317|phases/enforcement.md|said once per session for each item and skill and aga
 R318|phases/enforcement.md|Test-first reminder with the first code edit per session and item
 R319|phases/enforcement.md|Re-injects the short gates (this session's values and the few rules a session needs back after a compaction
 R320|phases/enforcement.md|it shows the last 20 lines of the output after a pass and all of it after a failure
+R321|phases/autopilot.md|writes `report.md` in the chat language of the bindings
+R322|phases/autopilot.md|Without `--id` the run id says what the run is
+R323|phases/autopilot.md|`autopilot report` writes it beside `report.md` as `pr-body.md`
