@@ -1,5 +1,54 @@
 # Changelog
 
+## 0.11.0 — 2026-12-24
+
+burhan now reads an item's files strictly and refuses a step while they disagree with what was done, closes the cheapest ways an agent can act for you unseen, puts fewer words in the agent's context and can measure them, gives an autopilot run a readable name and a structured final report, and builds its root `.gitignore` block from the files the team shares. Some item files that 0.10.0 let through are now refused (see "Upgrading from 0.10.0").
+
+### Item files are read strictly
+- `item check` and the step commands (`state close`, `approve qc`, `item finish`, `approve plan`, `gate tick`) now share a single reading of the item's whole folder, and a step refuses what it used to skip. In the parts burhan gates, any line that has no place there is a problem: two Findings headings in one section, findings written as bullets, `No findings.` next to rows, the same sub-unit number on two headings, a non-box line in the Gate checklist, a table row with the wrong number of cells, a code block never closed or wrapped around a gated line. Each refusal gives the file and line, and says how to fix it.
+- A findings part holds its table or `No findings.`, then notes under the labels the kit writes; a note with an HTML tag start or link syntax is refused. Every review section and QC report carries its own Performed by, a `Diff:` line (what it read) and a `Checks run:` line (what it ran, with the results). The review and QC templates now hold both lines.
+- Finding numbers are unique in the whole item, and `finding add` never hands out one already written. A finding in a section that a later re-review replaced still counts: `item finish` and `approve qc` wait for its decision.
+- At every step, each ticked gate box is checked again against its record (the approval lines, one review section for each Reviewed sub-unit, the verification record, the QC report once accepted and its findings decided, a passing proof), and a box the route requires that is missing from the checklist is a problem. Each decision is checked again too: `fixed` must name a sub-unit of the plan or an approved or applied Deviations row, `discovery` a discovery file that exists, and `Decided by` a name and a date.
+- The count of sub-units is read from the plan's card line (`- **Sub-units:** N — <names>`), and every number up to N must have exactly one heading. A story's or plan's status, and whether a question is material, come only from the real field line, never from a `**Status:**` in prose or in a code block; `**Yes**` counts as material.
+- `burhan deviation add <slug> ... --finding <n>` names the review finding a Deviations row fixes. `item finish` then waits for your decision on that finding, and a `fixed` decision must point to that row; `accepted` and `discovery` stay your choice.
+- `burhan status` names on stderr each open item whose files hold a problem. Closed items are left alone unless you check one by name with `item check <id>`.
+- When a turn edits files of the session's item and leaves a problem that every step would refuse, the `ITEM RECORDS` report shows the first three and the count. It is a report: no hook blocks.
+- A test command piped into another one (`npm test | tail`) is recorded in the evidence ledger as result unknown, never as a pass or a failure, and the builder and reviewer text says to run tests without a pipe.
+
+### Fewer ways for an agent to act for you unseen
+- An `approve`, `finding decide` or `deviation resolve` run with `--by` during a turn is named when the turn ends, with its item and the name, and you are asked whether it was your word. A run under `--under autopilot:<run id>` and a run that failed are not named. The report reads the command line, not words: a plain launch, one through `npx`, `npm exec`, `pnpm`, `yarn`, `bunx` or `timeout`, and one inside `bash -c`, `sh -c`, `script -c`, a here-document or a here-string. The forms it cannot read are listed in `kit/phases/enforcement.md`.
+- A patch-lane turn is named at its end when it edited two or more code files (tests do not count) or any file matched by `WF_SENSITIVE_REGEX`.
+- `burhan autopilot start` stops at once, reading and writing nothing, unless both stdin and stdout are a terminal, and prints the command for you to run. A pseudo-terminal still passes that check; the turn-end report names such a start, and your own permission rules stay the wall.
+- After a Claude Code compaction, the skills a session used and the lines it was told once are forgotten, so their reminders come back; and each session start shows the session item's stage, its next step and whether code may be edited, taken from the item's files.
+
+### Fewer tokens, and `burhan footprint` to see them
+- `burhan footprint [dir]` is read-only. For this project it lists every text burhan places in the agent's context, sorted by the moment its cost is paid (every request, session start, each prompt, each edit, a turn end, on demand), with its size in bytes and an estimate of tokens (bytes ÷ 4). A folder that does not exist exits 2.
+- The session-start gates went from 2,949 to 1,368 bytes; on this repository the whole session start went from 4,326 to about 2,750. The skill line of the prompt router and the reminder to write the test first now come once per session and item, once more after a compaction, and once for each subagent.
+- `burhan verify` prints the last 20 lines of a passing run, and the whole output, no line cut, of a failing run or of a command that could not start. The full output is kept in `.burhan/local/verify/<slug>.log`.
+- `docs/configuration.md` has a new part, "What burhan costs in tokens", on the Claude Code settings that change it; burhan writes none of them.
+
+### Autopilot runs get a readable name and a structured report
+- `autopilot start` names the run (its folder and its branch `autopilot/<id>`) after the local date, each story's number and first three words, and your name, in 80 characters or fewer: the longest story loses words first, and no story number is dropped. When the name is already a run folder or a branch, here or on origin, `-2` up to `-99` is added. `--id` still wins, and an old id such as `20261207-1502-416d` keeps working with every command.
+- `autopilot report` writes `report.md` in the chat language of your bindings (Arabic or English; any other language gets English and a line saying so), with local times and the zone named. It opens with a line of counts and how the run ended, then gives one section per story: its real state read from its item files and git, its commits, what is left, the choices autopilot decided and the findings waiting for you. It ends with what is wanted from you, as exact commands, and what was not measured.
+- The pull request description, `pr-body.md` next to the report, is always English and is what `autopilot pr` uses; the terminal line stays English too.
+
+### The root `.gitignore` block comes from the files the team shares
+- In 0.10.0 the block also took in rules of a single machine (`.git/info/exclude`, the global excludes file), so a private rule could reach the shared `.gitignore` and hide `.burhan/PROJECT.md` and `.burhan/context/` from every teammate. Now only the `.gitignore` files the project commits count, every machine gets the same lines, and the block only un-hides inside `.burhan/`; in a folder burhan does not own, it hides your other files again as your rule did.
+- A rule found on one machine only is never copied into the block; `doctor` names it as `file:line: rule`, and so do `init`, `setup` and `upgrade`. A broken block no longer stops `init` or `upgrade`; they print a NOTE and leave the file alone.
+
+### Not measured
+- Windows and macOS on this machine; they run only in CI.
+- A live Claude Code or Codex session on 0.11.0: the turn-end reports, the reload after a compaction, and the token savings read from `/usage` before and after.
+- How long a step takes with the strict reading on a large item.
+- `autopilot pr` with a real `gh`, and the Arabic run report read by a native reader.
+- The `.gitignore` block with git older than 2.53 or with Node 22.
+
+### Upgrading from 0.10.0
+- Run `npx burhan-kit upgrade --apply` in each installed project to get the kit text, the templates, the skills and the hooks: the turn-end reports, the reload after a compaction, the piped-run record and the shorter session start live in the hooks. The commands ship with the package.
+- The step commands refuse item files that 0.10.0 accepted. Before you go on with an open item, run `burhan item check <slug>` (or `burhan status`, which names each open item with a problem): every line names the file, the line and the fix. Likely ones: a review section without its `Diff:` and `Checks run:` lines, a finding number used twice, a finding of a replaced review section with no decision. Put decisions right through the commands (`finding decide`), not by editing their lines. A file without the `**Contract:** 1` line is only advised, as before.
+- A `.gitignore` block that 0.10.0 built from a private rule is rewritten or removed by `upgrade --apply`; read its dry run first.
+- Nothing in `workflow.config` has to change.
+
 ## 0.10.0 — 2026-11-29
 
 Autopilot mode for a run of stories the owner authorizes in advance, one standard for everything the agent says to the owner, an install step in `init`, and the fixes the first real project and the review before 1.0 showed. One report is removed (see "The turn-end report of an agent-run decision is removed").
