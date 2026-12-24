@@ -12,7 +12,8 @@ import { fullRunFor, fullRunLine } from './lib/full-run.js';
 import { stats } from './lib/stats.js';
 import { status } from './lib/status.js';
 import { useItem } from './lib/use.js';
-import { itemCheck } from './lib/item-check.js';
+import { realTarget } from './lib/fs-safe.js';
+import { itemCheck, openProblemLines } from './lib/item-check.js';
 import { itemNew } from './lib/item-new.js';
 import { itemSet } from './lib/item-set.js';
 import { gateTick } from './lib/gate-tick.js';
@@ -130,8 +131,8 @@ export const USAGE = `usage: burhan <command> [options]
                        write a review section or report with Performed by in the exact form
   approve story|plan|qc <slug> --by <name> | --under autopilot:<run id>
                        write an approval in the exact form and tick its gate (the approval is a person's; under a live autopilot run the agent writes it with --under, stamped pre-authorized by the owner who started the run)
-  deviation add <slug> --unit N --what <t> --where <w> --output <o> [--apply "<why no decision is needed>"]
-                       record a step that did not go as the build spec said: the executor stops until the owner decides; with --apply the row is applied at once (a problem that needs no decision: the agent fixes it and reports it)
+  deviation add <slug> --unit N --what <t> --where <w> --output <o> [--apply "<why no decision is needed>"] [--finding <n>]
+                       record a step that did not go as the build spec said: the executor stops until the owner decides; with --apply the row is applied at once (a problem that needs no decision: the agent fixes it and reports it); with --finding the row names the finding it fixes: item finish waits for that finding's decision, and a fixed one points to the row
   deviation resolve <slug> <n> --approved|--rejected --by <name> | --under autopilot:<run id> [--decision <t>]
                        write the owner's decision on an open deviation (the decision is a person's; under a run --decision is the agent's recommendation and why, and the choice is listed as autopilot-decided)
   deviation done <slug> <n> --in unit:<N>
@@ -249,7 +250,9 @@ export async function runCli(argv: string[], io: Io, setupFilesystem?: SetupFile
           options: { write: { type: 'boolean' }, force: { type: 'boolean' }, docs: { type: 'string' } },
         });
         if (positionals.length > 1) throw new BurhanError(`unexpected argument: ${positionals[1]}`);
-        return status({ target: at(positionals[0]), write: values.write === true, force: values.force === true, docs: values.docs }, io);
+        const target = at(positionals[0]);
+        // The open items whose files hold a problem are named on stderr, so the index on stdout stays what --write saves.
+        return status({ target, write: values.write === true, force: values.force === true, docs: values.docs, after: (items, docsAbs) => { for (const l of openProblemLines(realTarget(target), docsAbs, items)) io.stderr(`${l}\n`); } }, io);
       }
       case 'changed': {
         const { values, positionals } = parseArgs({
@@ -354,8 +357,9 @@ export async function runCli(argv: string[], io: Io, setupFilesystem?: SetupFile
       case 'deviation': {
         const [sub, ...args] = rest;
         if (sub !== 'add' && sub !== 'resolve' && sub !== 'done') throw new BurhanError(`deviation needs a subcommand: add, resolve or done${sub === undefined ? '' : `, not "${sub}"`}`);
-        const { values, positionals } = parseArgs({ args, allowPositionals: true, strict: true, options: { docs: { type: 'string' }, unit: { type: 'string' }, what: { type: 'string' }, where: { type: 'string' }, output: { type: 'string' }, apply: { type: 'string' }, approved: { type: 'boolean' }, rejected: { type: 'boolean' }, by: { type: 'string' }, under: { type: 'string' }, decision: { type: 'string' }, in: { type: 'string' } } });
+        const { values, positionals } = parseArgs({ args, allowPositionals: true, strict: true, options: { docs: { type: 'string' }, unit: { type: 'string' }, what: { type: 'string' }, where: { type: 'string' }, output: { type: 'string' }, apply: { type: 'string' }, finding: { type: 'string' }, approved: { type: 'boolean' }, rejected: { type: 'boolean' }, by: { type: 'string' }, under: { type: 'string' }, decision: { type: 'string' }, in: { type: 'string' } } });
         if (values.in !== undefined && sub !== 'done') throw new BurhanError('--in is only for deviation done');
+        if (values.finding !== undefined && sub !== 'add') throw new BurhanError('--finding is only for deviation add');
         if (values.under !== undefined && sub !== 'resolve') throw new BurhanError('--under is only for deviation resolve');
         if (positionals.length > (sub === 'add' ? 1 : 2)) throw new BurhanError(`unexpected argument: ${positionals[sub === 'add' ? 1 : 2]}`);
         if (sub === 'add') return deviationAdd(at(), positionals[0], values, io);

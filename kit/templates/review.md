@@ -26,8 +26,9 @@ no scope escalator, **full** otherwise.
 | Finding (from the earlier review) | Closed / still open / replaced | Evidence (fix diff hunk, test) |
 |---|---|---|
 
+Every section, short or full, ends with its findings (phases/review.md · Findings are decided before the finish). Write one row each with `burhan finding add <slug> --in review:<N> --severity <Critical|Important|Minor> --text "<finding, file:line>"`; with none, write `burhan finding add <slug> --in review:<N> --none`, which puts the single line `No findings.` under the Findings heading below instead of the table. A section with neither is refused at the finish. You propose and recommend; the owner decides each row (`burhan finding decide`, with their name): never decide one yourself.
+
 ### Findings
-Every section, short or full, ends with its findings (phases/review.md · Findings are decided before the finish). Write one row each with `burhan finding add <slug> --in review:<N> --severity <Critical|Important|Minor> --text "<finding, file:line>"`; with none, write `burhan finding add <slug> --in review:<N> --none`, which puts the single line `No findings.` here instead of the table. A section with neither is refused at the finish. You propose and recommend; the owner decides each row (`burhan finding decide`, with their name): never decide one yourself.
 
 | # | Severity | Finding (file:line) | Decision | Pointer or reason | Decided by |
 |---|----------|---------------------|----------|-------------------|------------|

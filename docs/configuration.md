@@ -172,7 +172,7 @@ after the last code edit. `burhan evidence --item <slug>` lists what was really 
 and QC reports to cite. It is written when a turn ends, so the steps of the current turn are not in it yet, and each record carries the time the turn ended, not the time of the step: in a project with no git checkout, an edit made before a `burhan verify` run, in a turn that ended after it, reads as later, and `item finish` then refuses that record (the safe side; `--evidence` or another `burhan verify` clears it).
 
 A command line with a pipe (`npm test | head`) records the exit of its last command, so a failing first
-command can show as `exit 0`; `burhan evidence` marks those lines (`--json` adds `"piped": true`). A session
+command can show as `exit 0`: the ledger keeps that exit, records the result as unknown (never a pass or a failure), and `burhan evidence` marks those lines (`--json` adds `"piped": true`). A session
 folder older than 30 days that holds only ledger files is removed; one that also holds session files stays until you delete it
 (in practice nearly every folder does, so the ledger grows until you do).
 

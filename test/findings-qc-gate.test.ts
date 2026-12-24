@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cli, projectWithItem, read } from './item-fixture.js';
-import { addFinding, addQc, BY, OWNER, qcFile, reviewFile, stripGateLine } from './findings-fixture.js';
+import { addFinding, addQc, BY, OWNER, qcFile, RECORD, reviewFile, stripGateLine } from './findings-fixture.js';
 
 const accept = (dir: string) => cli(dir, ['approve', 'qc', 'foo', '--by', OWNER]);
 const accepted = (dir: string): boolean => /^- \*\*Accepted by:\*\* dev-dabour · \d{4}-\d{2}-\d{2}$/m.test(read(qcFile(dir)));
@@ -51,13 +51,17 @@ test('a confirmation round: the findings of the earlier FAIL round are decided t
   assert.match((await accept(failed)).err, /the QC verdict is not PASS/);
 });
 
-test('the review\'s findings do not block the QC acceptance (they gate item finish), and a plan with no gate line is gated too (AC-01, AC-09)', async () => {
+test('a review finding without a decision blocks the QC acceptance too, and a plan with no gate line is gated too (AC-01, AC-09; 036 AC-04)', async () => {
   const dir = await projectWithItem();
-  await cli(dir, ['review', 'add', 'foo', '--kind', 'review', '--unit', '1', '--by', BY]);
+  await cli(dir, ['review', 'add', 'foo', '--kind', 'review', '--unit', '1', '--by', BY, '--text', RECORD]);
   await addFinding(dir, 'review:1', 'Minor', 'src/a.ts:1 open');
   await addQc(dir, 'PASS');
   await cli(dir, ['finding', 'add', 'foo', '--in', 'qc', '--none']);
   assert.match(read(reviewFile(dir)), /\| 1 \| Minor \|/);
+  const open = await accept(dir);
+  assert.equal(open.code, 2);
+  assert.match(open.err, /cannot accept the QC: findings are not all decided: 1 without a decision \(#1 Minor\)/);
+  await cli(dir, ['finding', 'decide', 'foo', '1', '--fixed', 'unit:1', '--by', OWNER]);
   assert.equal((await accept(dir)).code, 0);
   const plain = await projectWithItem();
   stripGateLine(plain);

@@ -2,7 +2,7 @@
  *  Pure — the caller reads the files. Code edits are authorized when the route's gates allow them: a patch always, a read-only route never,
  *  anything else only while its plan is Approved or In progress. */
 import { SKILLS, type Phase } from './skill-table.mjs';
-import { hasContractMarker, storyIsApproved } from './item-contract.mjs';
+import { fieldValue, hasContractMarker, storyIsApproved } from './item-contract.mjs';
 import { openDeviations, overallStatus, qcAccepted, qcVerdict, planRoute, routeAllowed, routeNeeds, units } from './item-model.mjs';
 
 /** `spec`: the build spec's text, null when the file is missing, left out when the caller does not read it. */
@@ -11,8 +11,6 @@ import { openDeviations, overallStatus, qcAccepted, qcVerdict, planRoute, routeA
 /** `satisfied`: the item has a valid reason file (`<slug>-already-satisfied.md`), the caller reads it; the hooks leave it out. */
 export interface StageInput { slug?: string; route: string; story: string | null; plan: string | null; findings: string | null; qc: string | null; spec?: string | null; undecided?: { review: number; qc: number }; satisfied?: boolean }
 export interface Stage { stage: string; authorized: boolean; why: string; next: string }
-
-const field = (text: string, label: string): string => new RegExp(`\\*\\*${label}:\\*\\*[ \\t]*([^\\r\\n]*)`).exec(text)?.[1]?.replace(/\*/g, '').trim() ?? '';
 
 export function stageOf(i: StageInput): Stage {
   const slug = i.slug ?? '<slug>';
@@ -27,7 +25,7 @@ export function stageOf(i: StageInput): Stage {
   if (type === 'investigation' || (type === 'bug' && scope === 'spike')) {
     const why = 'read-only route: no application code may be modified';
     if (i.findings === null) return no('no findings file', why, `burhan item new ${slug} --type ${type} --scope ${scope}`);
-    return field(i.findings, 'Status').startsWith('Concluded')
+    return (fieldValue(i.findings, 'Status') ?? '').replace(/\*/g, '').trim().startsWith('Concluded')
       ? no('findings concluded', why, 'knowledge review and close-out in the state file; if code should change, propose a new routed item')
       : no('investigating', why, 'record the evidence, findings, limitations and conclusion in the findings file, then set it Concluded');
   }

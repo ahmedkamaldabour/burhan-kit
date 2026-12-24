@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { cli, itemDir, planFile, projectWithItem, read, write } from './item-fixture.js';
 import { stageOf } from '../src/hooks/core/item-stage.mjs';
-import { qcDecided } from './findings-fixture.js';
+import { qcDecided, RECORD } from './findings-fixture.js';
 
 // A QC report written the way kit/templates/qc.md and kit/commands/qc.md step 5 give it: the verdict is on the Date line.
 const by = 'claude · Sonnet 5.5 · fresh subagent';
 async function qcInTemplateForm(verdict: string): Promise<string> {
   const dir = await projectWithItem();
-  await cli(dir, ['review', 'add', 'foo', '--kind', 'qc', '--by', by, '--verdict', verdict]);
+  await cli(dir, ['review', 'add', 'foo', '--kind', 'qc', '--by', by, '--verdict', verdict, '--text', RECORD]);
   const file = join(itemDir(dir), 'reviews', 'foo-qc.md');
   write(file, read(file).replace(/^- \*\*Date:\*\* (.*)$/m, `- **Date:** $1 · **Verdict:** ${verdict}`).replace(/^- \*\*Verdict:\*\*.*\n/m, ''));
   assert.match(read(file), /^- \*\*Date:\*\* .* · \*\*Verdict:\*\* /m);
@@ -19,12 +19,14 @@ async function qcInTemplateForm(verdict: string): Promise<string> {
 
 test('approve qc and gate tick QC read a PASS that is on the Date line, as the template gives it', async () => {
   const dir = await qcInTemplateForm('PASS');
-  const gate = await cli(dir, ['gate', 'tick', 'foo', 'QC / convergence']);
-  assert.equal(gate.code, 0, gate.err);
   await qcDecided(dir);
+  const early = await cli(dir, ['gate', 'tick', 'foo', 'QC / convergence']);
+  assert.equal(early.code, 2); // the PASS is read; the box waits for the owner's acceptance (036 AC-07)
+  assert.match(early.err, /the QC report is not accepted/);
   const r = await cli(dir, ['approve', 'qc', 'foo', '--by', 'dev-dabour']);
   assert.equal(r.code, 0, r.err);
   assert.match(read(join(itemDir(dir), 'reviews', 'foo-qc.md')), /^- \*\*Accepted by:\*\* dev-dabour · \d{4}-\d{2}-\d{2}$/m);
+  assert.match(read(planFile(dir)), /^- \[x\] QC \/ convergence/m);
 });
 
 test('a FAIL on the Date line is a failed QC for approve, guide and item set', async () => {

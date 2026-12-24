@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cli, planFile, projectWithItem, read, storyFile, specFile, write } from './item-fixture.js';
-import { addFinding, addGateLine, BY, OWNER, reviewFile, stripGateLine } from './findings-fixture.js';
+import { addFinding, addGateLine, BY, OWNER, readyBoxes, RECORD, reviewFile, stripGateLine } from './findings-fixture.js';
 
 /** An item that is finished except for its findings: plan In progress, both sub-units Reviewed (each with a review section written by `review add`), every box ticked.
  *  No hook ledger and no record: the finish is asked with --evidence, which only states a proof. */
 async function ready(): Promise<string> {
   const dir = await projectWithItem();
-  for (const n of [1, 2]) assert.equal((await cli(dir, ['review', 'add', 'foo', '--kind', 'review', '--unit', String(n), '--by', BY, '--text', 'checked the diff'])).code, 0);
-  write(planFile(dir), read(planFile(dir)).replace(/^- \*\*Overall status:\*\* .*$/m, '- **Overall status:** In progress').replace(/· ⬜ Draft$/gm, '· ✅ Reviewed').replace(/- \[ \]/g, '- [x]'));
+  for (const n of [1, 2]) assert.equal((await cli(dir, ['review', 'add', 'foo', '--kind', 'review', '--unit', String(n), '--by', BY, '--text', RECORD])).code, 0);
+  await readyBoxes(dir); // every box ticked on its record (036)
   return dir;
 }
 const finish = (dir: string) => cli(dir, ['item', 'finish', 'foo', '--evidence', 'ran the proof by hand']);
@@ -85,14 +85,18 @@ test('a malformed row refuses the finish with its file and line; item check name
   assert.match(check.out, new RegExp(`finding-row: line ${line}: finding 1: the decision fixed has no pointer or reason`));
 });
 
-test('a Reviewed sub-unit with no review section stops the finish; an earlier section of a re-reviewed sub-unit does not (AC-01)', async () => {
+test('a Reviewed sub-unit with no review section stops the finish, and so does an earlier section of a re-reviewed sub-unit with no findings part (AC-01; 036 AC-04)', async () => {
   const dir = await ready();
   write(reviewFile(dir), read(reviewFile(dir)).replace(/\n## Sub-unit 2 — review[\s\S]*$/, '\n'));
   assert.match((await finish(dir)).err, /Sub-unit 2 has no review section/);
   const again = await ready();
-  await cli(again, ['review', 'add', 'foo', '--kind', 'review', '--unit', '1', '--by', BY]); // a second section for Sub-unit 1; the first is superseded
-  await cli(again, ['finding', 'add', 'foo', '--in', 'review:1', '--none']);
+  await cli(again, ['review', 'add', 'foo', '--kind', 'review', '--unit', '1', '--by', BY, '--text', RECORD]); // a second section for Sub-unit 1; the first is superseded
+  await cli(again, ['finding', 'add', 'foo', '--in', 'review:1', '--none']); // into the latest section of Sub-unit 1
   await cli(again, ['finding', 'add', 'foo', '--in', 'review:2', '--none']);
+  const refused = await finish(again);
+  assert.equal(refused.code, 2);
+  assert.match(refused.err, /review Sub-unit 1 \(reviews\/foo-review\.md\) has neither a findings table nor "No findings\." \(a later section re-reviews it and its findings still count; finding add writes into the latest section only, so write its "### Findings" part by hand under line \d+\)/);
+  write(reviewFile(again), read(reviewFile(again)).replace(/(## Sub-unit 1 — review\n[\s\S]*?)(\n## Sub-unit 2)/, '$1\n### Findings\n\nNo findings.\n$2')); // the earlier section, put right by hand
   assert.equal((await finish(again)).code, 0);
 });
 

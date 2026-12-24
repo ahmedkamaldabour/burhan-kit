@@ -48,7 +48,7 @@ test('no line and 7 sub-units give every fault; a plan without the Contract line
   write(planFile(dir), text.replace(/^- \*\*Contract:\*\* 1\n/m, '').replace('- **Why separate:** A3\n', ''));
   const r = await cli(dir, ['item', 'check', 'foo']);
   assert.equal(r.code, 0, r.err);
-  assert.match(r.out, /plan-subunit-why: Sub-unit 1 has no/);
+  assert.match(r.out, /plan-subunit-why: line \d+ \(the heading it belongs under\): Sub-unit 1 has no/);
 });
 
 test('item new writes the Why separate placeholder and no marker line', async () => {

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkText } from '../src/hooks/core/item-contract.mjs';
 import { cli, planFile, projectWithItem, read, write } from './item-fixture.js';
-import { reviewsDecided } from './findings-fixture.js';
+import { finishable, reviewsDecided } from './findings-fixture.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const OWNER = 'dev-dabour';
@@ -29,10 +29,9 @@ async function approvedRow(dir: string, n: number): Promise<void> {
   await add(dir);
   await resolve(dir, n, '--approved');
 }
-/** The plan where `item finish` can pass: In progress, every sub-unit Reviewed, every gate ticked, every finding decided. */
+/** The plan where `item finish` can pass: In progress, every sub-unit Reviewed, every gate ticked on its record, every finding decided. */
 async function readyToFinish(dir: string): Promise<void> {
-  write(planFile(dir), read(planFile(dir)).replace(/^- \*\*Overall status:\*\* .*$/m, '- **Overall status:** In progress').replace(/· 🟡 Approved$/gm, '· ✅ Reviewed').replace(/- \[ \]/g, '- [x]'));
-  await reviewsDecided(dir);
+  await finishable(dir);
 }
 
 test('item finish refuses an approved row with no trace, names each row and the command, and writes nothing; once every row is traced it finishes (AC-03, AC-04)', async () => {
@@ -93,7 +92,7 @@ test('the check reports an untraced approved row only once every sub-unit is Rev
   assert.deepEqual(untraced(plan({ overall: 'In progress', units: [], rows: one })), []);
   const all = untraced(plan({ overall: 'In progress', units: ['✅ Reviewed', '✅ Reviewed'], rows: one }));
   assert.equal(all.length, 1);
-  assert.match(all[0]!, /^Deviations row 1 \(sub-unit 1\) is approved and has no trace of where it was carried out: run burhan deviation done <slug> 1 --in unit:<N>$/);
+  assert.match(all[0]!, /^line \d+: Deviations row 1 \(sub-unit 1\) is approved and has no trace of where it was carried out: run burhan deviation done <slug> 1 --in unit:<N>$/);
   assert.equal(untraced(plan({ overall: 'Completed', units: ['🟡 Approved'], rows: one })).length, 1);
   assert.deepEqual(untraced(plan({ overall: 'Paused', units: ['🟡 Approved'], rows: one })), []);
 });
@@ -102,15 +101,16 @@ test('a traced, a rejected, an applied and an open row give no deviation-untrace
   const text = plan({ overall: 'Completed', units: ['✅ Reviewed', '✅ Reviewed'], rows: [row(1, 'approved', 'unit:2'), row(2, 'rejected', ''), row(3, 'applied', ''), row(4, 'open', ''), row(5, 'approved', 'unit:9'), row(6, 'approved', 'finished')] });
   const found = untraced(text);
   assert.equal(found.length, 2);
-  assert.match(found[0]!, /^Deviations row 5 \(sub-unit 1\) is approved and its trace "unit:9" is not unit:<N> of a sub-unit of the plan: correct the Carried out in cell to unit:<N>/);
-  assert.match(found[1]!, /^Deviations row 6 \(sub-unit 1\) is approved and its trace "finished" is not unit:<N>/);
+  assert.match(found[0]!, /^line \d+: Deviations row 5 \(sub-unit 1\) is approved and its trace "unit:9" is not unit:<N> of a sub-unit of the plan: correct the Carried out in cell to unit:<N>/);
+  assert.match(found[1]!, /^line \d+: Deviations row 6 \(sub-unit 1\) is approved and its trace "finished" is not unit:<N>/);
   // the check reads the form only: a trace of a sub-unit that exists is accepted, whatever was or was not done
   assert.deepEqual(untraced(plan({ overall: 'Completed', units: ['✅ Reviewed'], rows: [row(1, 'approved', 'unit:1')] })), []);
 });
 
-/** The plan with every sub-unit Reviewed and In progress (no review files are needed: `item check` does not ask for them). */
-function allReviewed(dir: string): void {
+/** The plan with every sub-unit Reviewed and In progress, and the review section each Reviewed sub-unit needs (`item check` asks for it). */
+async function allReviewed(dir: string): Promise<void> {
   write(planFile(dir), read(planFile(dir)).replace(/^- \*\*Overall status:\*\* .*$/m, '- **Overall status:** In progress').replace(/· 🟡 Approved$/gm, '· ✅ Reviewed'));
+  await reviewsDecided(dir);
 }
 
 test('item check names the untraced row: a fault with the Contract line, advice without it, and deviation done clears it (AC-05, AC-07)', async () => {
@@ -119,10 +119,10 @@ test('item check names the untraced row: a fault with the Contract line, advice 
   const building_ = await cli(dir, ['item', 'check', 'foo']); // sub-units not Reviewed yet: quiet
   assert.equal(building_.code, 0, building_.out);
   assert.doesNotMatch(building_.out, /deviation-untraced/);
-  allReviewed(dir);
+  await allReviewed(dir);
   const fault = await cli(dir, ['item', 'check', 'foo']);
   assert.equal(fault.code, 1);
-  assert.match(fault.out, /foo-implementation-plan\.md \(plan\)\n(  .*\n)*  deviation-untraced: Deviations row 1 \(sub-unit 1\) is approved and has no trace/);
+  assert.match(fault.out, /foo-implementation-plan\.md \(plan\)\n(  .*\n)*  deviation-untraced: line \d+: Deviations row 1 \(sub-unit 1\) is approved and has no trace/);
   assert.match(fault.out, /burhan deviation done <slug> 1 --in unit:<N>/);
   const withLine = read(planFile(dir));
   write(planFile(dir), withLine.replace(/^- \*\*Contract:\*\* 1\n/m, ''));

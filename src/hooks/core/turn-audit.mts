@@ -9,15 +9,16 @@ import { linkTarget } from './item-id.mjs';
 import { shellWrites } from './shell-writes.mjs';
 import { agoText, liveOwnerAge, slugText } from './state-blocks.mjs';
 import { clearShellCreated, clearStateSnapshot, fingerprintRefresh, linkedItem, linkItem, rememberedPhaseSkills, rememberedSkills, rememberPhaseSkills, rememberSkills, shellCreated, stateAfterSlugs, stateMineBlockSlugs, stateSnapshotFile } from './store.mjs';
-import { evidenceMatches } from './evidence-cmd.mjs';
+import { evidenceMatches, isPiped } from './evidence-cmd.mjs';
 import { evidenceRuns, lastCodeEdit, lastRunPerCommand, parseSteps, type Step } from './steps.mjs';
 import { gateLine, undecided } from './understanding.mjs';
 import { checkText, hasContractMarker, kindOf } from './item-contract.mjs';
-import { deviations, executableHash, openDeviations, overallStatus, recordedHash } from './item-model.mjs';
+import { deviations, executableHash, fenced, openDeviations, overallStatus, recordedHash } from './item-model.mjs';
 import { routeOf, stageOf } from './item-stage.mjs';
 import { SKILLS, phaseSkillRe, type Phase } from './skill-table.mjs';
 import { AUTOPILOT_DIR, fenceRuns } from './autopilot-run.mjs';
 import { latestQcText, plainText } from './item-read.mjs';
+import { auditFolder } from './item-audit.mjs';
 import { autopilotRuns, decisionRuns, fenceBreaks, PROTECTED_BRANCHES, type DecisionRun } from './autopilot-cmds.mjs';
 
 const CLAIM = '(^|[^[:alnum:]_])(done|fixed|passing|passes|complete|completed|works now)([^[:alnum:]_]|$)|✅|(^|[[:space:][:punct:]])(خلص|خلصت|اتصلح)([[:space:][:punct:]]|$)';
@@ -108,7 +109,8 @@ const gateA: Gate = ({ ctx, written, cmds, text, steps }) => {
     const early = runs[runs.length - 1]!;
     return [`⚠ VERIFICATION GATE: completion was claimed, but the evidence (\`${early.cmd}\`) ran before the last code edit (\`${last.file}\`), so it does not prove the final code. Re-run it now and show the output.`];
   }
-  const finals = lastRunPerCommand(runs, last.seq);
+  // A piped run's exit is the last command's, not the test's (`npm test | tail`): its result is unknown, as the ledger records it, so it proves nothing.
+  const finals = lastRunPerCommand(runs, last.seq).map((run) => ((run.status === 'ok' || run.status === 'failed') && isPiped(run.cmd) ? { ...run, status: 'unknown', piped: true } : run));
   const failed = finals.find((run) => run.status === 'failed');
   if (failed) return [`⚠ VERIFICATION GATE: completion was claimed, but the last run of \`${failed.cmd}\` failed${failed.exit === '' ? '' : ` (exit ${failed.exit})`}. Fix it and re-run, then show the passing output — or retract the claim.`];
   const pending = finals.find((run) => run.status === 'blocked' || run.status === 'background');
@@ -116,7 +118,7 @@ const gateA: Gate = ({ ctx, written, cmds, text, steps }) => {
   if (pending?.status === 'background') return [`⚠ VERIFICATION GATE: completion was claimed, but the last run of \`${pending.cmd}\` was in the background — its result is unknown. Run it in the foreground and show the output.`];
   // A run whose result was never recorded (Codex: no item or no exit code; Claude: no result yet) is not a pass; one passing run is enough.
   const unknown = finals.find((run) => run.status === 'unknown');
-  if (unknown && !finals.some((run) => run.status === 'ok')) return [`⚠ VERIFICATION GATE: completion was claimed, but the result of \`${unknown.cmd}\` is unknown — no exit code was recorded for it. Run it in the foreground and show the output.`];
+  if (unknown && !finals.some((run) => run.status === 'ok')) return ['piped' in unknown ? `⚠ VERIFICATION GATE: completion was claimed, but \`${unknown.cmd}\` was piped, so its exit is the last command's and the tests' result is unknown. Run it without a pipe and show the output.` : `⚠ VERIFICATION GATE: completion was claimed, but the result of \`${unknown.cmd}\` is unknown — no exit code was recorded for it. Run it in the foreground and show the output.`];
   return [];
 };
 
@@ -173,11 +175,9 @@ const gateE: Gate = (audit) => {
       if (file.endsWith('/README.md') || file === 'README.md' || /\.log$/i.test(file) || !ereTest(eligible, file)) continue; // a raw command log is not a status file
       if (!lstatSync(join(audit.ctx.project, file)).isFile()) continue; // a folder, a link or a FIFO is not read (a FIFO would block the hook)
       const text = readFileSync(join(audit.ctx.project, file), 'utf8');
-      let fenced = false;
-      const states = text.split('\n').filter((line) => {
-        if (/^[\t\v\f\r ]*```/.test(line)) { fenced = !fenced; return false; }
-        return !fenced && !line.includes('→') ? true : !fenced && (line.match(/→/g)?.length ?? 0) < 2;
-      }).join('\n');
+      const all = text.split('\n');
+      const inFence = fenced(all); // the one fence reader every check uses (036 review #58)
+      const states = all.filter((line, i) => !inFence[i] && (!line.includes('→') || (line.match(/→/g)?.length ?? 0) < 2)).join('\n');
       const pending = ereTest('(^|[^a-z])status:\**[[:space:]]*\\**[[:space:]]*(draft|planned)\\b', states, { i: true });
       const done = ereTest('✅[[:space:]]*(reviewed|completed)|^#+ .*sub-unit.*✅|(status|verdict):\\**[[:space:]]*\\**[[:space:]]*(completed|resolved|qc pass)\\b', states, { i: true });
       if (pending && done) stale.push(`\`${file}\``);
@@ -456,6 +456,26 @@ const gateDeviation: Gate = (audit) => {
   return out;
 };
 
+/** The ITEM RECORDS report: the first problems of the session item's folder that the next burhan step refuses, and how many there are. `burhan footprint` measures it. */
+export const itemRecordsReport = (slug: string, shown: string[], total: number): string =>
+  `⚠ ITEM RECORDS: the files of ${slug} hold ${total} problem${total === 1 ? '' : 's'} the next burhan step refuses: ${shown.join('; ')}${total > shown.length ? `; and ${total - shown.length} more` : ''}. burhan item check ${slug} lists them all, each with what puts it right. A report only: no hook blocks.`;
+const REPORTED = 3;
+const cut = (text: string, n: number): string => (text.length > n ? `${text.slice(0, n - 1)}…` : text);
+
+/** N: a turn that wrote into the session item's folder (an edit, a shell write or a subagent's edit) and left it holding something every step refuses (item-audit.mts): named at the
+ *  turn end. Read-only and fast (the item's own files); it never blocks, and an error says nothing. The problems that wait for the finish or the QC are `guide`'s to name. */
+const gateRecords: Gate = (audit) => {
+  const slug = resolvedSlug(audit);
+  const docs = audit.ctx.cfg.WF_DOCS_DIR ?? '';
+  if (slug === '' || docs === '') return [];
+  const prefix = `${docs}/${slug}/`;
+  if (![...audit.written, ...audit.subWritten].some((file) => file.startsWith(prefix))) return [];
+  const discovery = audit.ctx.cfg.WF_DISCOVERY_DIR ?? '';
+  const problems = auditFolder(join(audit.ctx.project, docs, slug), slug, { discoveryDir: discovery === '' ? null : join(audit.ctx.project, discovery) }).filter((p) => !p.advice && p.when === 'always');
+  if (problems.length === 0) return [];
+  return [itemRecordsReport(slug, problems.slice(0, REPORTED).map((p) => cut(`${p.file}${p.line > 0 ? `:${p.line}` : ''} ${p.message}`, 200)), problems.length)];
+};
+
 /** The command without the bodies of its here-documents: text a command only carries (a note, a commit message) is not a command it runs. */
 const stripHeredocs = (cmd: string): string => {
   const out: string[] = [];
@@ -529,7 +549,7 @@ export const patchLaneReport = (what: string[]): string => `⚠ PATCH LANE: this
 /** The `what` part of the PATCH LANE report for code files: `burhan footprint` builds its example with it. */
 export const patchCodeFiles = (code: string[]): string => `${code.length} code files (${fileList(code)})`;
 
-const gates: Gate[] = [gateA, gateB, gateD, gateE, gateF, gateG, gateI, gateJ, gateH, gateBaseline, gateContract, gateStage, gateDeviation, gateAutopilot, gateDecisions, gatePatch];
+const gates: Gate[] = [gateA, gateB, gateD, gateE, gateF, gateG, gateI, gateJ, gateH, gateBaseline, gateContract, gateStage, gateDeviation, gateRecords, gateAutopilot, gateDecisions, gatePatch];
 
 export const turnAudit: Check = (ctx) => {
   const auditCtx = { ...ctx, env: { ...ctx.env, ...ctx.cfg } };

@@ -10,7 +10,7 @@ import { deviations, itemFolder, planPath, readOr, units, readForWrite } from '.
 import { assertInside, oneLine, today } from './item-io.js';
 import { accepted, fieldLine, latestQcFile } from './items.js';
 import { kitDir } from './kit.js';
-import { addNone, addRow, qcScope, readItemFindings, reviewScopes, rowLine, SEVERITIES, withDecision, type Decision, type Finding, type Gate, type Scope, type Severity } from './findings.js';
+import { addNone, addRow, partFix, refuseMark, qcScope, readItemFindings, reviewScopes, rowLine, SEVERITIES, withDecision, type Decision, type Finding, type Gate, type Scope, type Severity } from './findings.js';
 import { docsLocation } from './status.js';
 
 const isLink = (p: string): boolean => { try { return lstatSync(p).isSymbolicLink(); } catch { return false; } };
@@ -65,6 +65,7 @@ export function findingAdd(root: string, slug: string | undefined, o: { in?: str
   if (severity === undefined) throw new BurhanError('--severity is Critical, Important or Minor');
   const text = oneLine(o.text, '--text');
   if (text === '') throw new BurhanError('--text is needed: the finding, with file:line');
+  refuseMark('--text', text);
   const id = readItemFindings(dir, s).maxId + 1;
   if (id > 999999) throw new BurhanError('finding numbers stop at 999999: the next one would be too large for the findings reader');
   assertInside(project, t.file);
@@ -100,7 +101,7 @@ export function questionLines(slug: string, g: Gate): string[] {
     out.push(`  every finding to a discovery at once (a Critical is never included): burhan finding discover ${slug} --by <owner name>`);
   }
   for (const p of g.problems) out.push(`  MALFORMED ROW ${p.file}:${p.line}: ${p.message}`);
-  for (const s of g.missing) out.push(`  ${s.where} (${s.file}) has neither a findings table nor "No findings.": burhan finding add ${slug} --in ${s.spec} --none, or one row per finding`);
+  for (const s of g.missing) out.push(`  ${s.where} (${s.file}) has neither a findings table nor "No findings.": ${partFix(slug, s)}`);
   for (const n of g.noSection) out.push(`  Sub-unit ${n} is Reviewed but has no review section: burhan review add ${slug} --kind review --unit ${n} --by "<agent · model · context>"`);
   return out;
 }
@@ -114,7 +115,7 @@ export function findingList(root: string, slug: string | undefined, o: { docs?: 
   io.stdout(`finding list: ${s} — ${all.findings.length} finding${all.findings.length === 1 ? '' : 's'}, ${open.length} without a decision${decided.length > 0 ? ` (${decided.length} decided)` : ''}\n`);
   const linked = linkedReviewFiles(dir, s);
   if (linked.length > 0) io.stdout(`  ${linked.join(', ')} ${linked.length === 1 ? 'is a link and is' : 'are links and are'} not read: its findings are not in this list\n`);
-  for (const l of questionLines(s, { undecided: open, problems: all.problems, missing: all.scopes.filter((x) => x.state === 'missing' && !x.superseded), noSection: [] })) io.stdout(`${l}\n`);
+  for (const l of questionLines(s, { undecided: open, problems: all.problems, missing: all.scopes.filter((x) => x.state === 'missing'), noSection: [] })) io.stdout(`${l}\n`);
   if (decided.length > 0) {
     io.stdout('decided already:\n');
     for (const f of decided) io.stdout(`  #${f.id} ${f.severity} · ${f.where} · ${f.decision} (${f.pointer}) · ${f.by}\n`);
@@ -125,6 +126,16 @@ export function findingList(root: string, slug: string | undefined, o: { docs?: 
 const words = (text: string): number => text.split(/\s+/).filter((w) => w !== '').length;
 /** Where the discoveries live: WF_DISCOVERY_DIR (team and local config), else .burhan/discovery; relative to the project, without a trailing slash. */
 export const discoveryDir = (project: string): string => (readProjectConfig(project).values.WF_DISCOVERY_DIR || '.burhan/discovery').replace(/[\\/]+$/, '');
+
+/** Why a fixed decision on finding f disagrees with the Deviations row that names it, or null: a row that is not rejected and names #<id> in its Finding cell (deviation add --finding) binds
+ *  only a fixed decision, which must point to that row; accepted and discovery stay the owner's free choice, the row staying as history (Deviations row 32 of item 036). */
+function linkRefusal(plan: string | null, s: string, f: Finding, decision: Decision, pointer: string): string | null {
+  if (plan === null || decision !== 'fixed') return null;
+  const row = deviations(plan).find((d) => d.status !== 'rejected' && d.finding === `#${f.id}`);
+  if (row === undefined || pointer === `deviation ${row.n}`) return null;
+  const open = row.status === 'open' ? `; the row is open: the owner approves it first (burhan deviation resolve ${s} ${row.n} --approved --by <owner's name>), or rejects it to fix the finding another way (burhan deviation resolve ${s} ${row.n} --rejected --by <owner's name>)` : '';
+  return `Deviations row ${row.n} fixes finding #${f.id}: a fixed decision on it points to that row (--entry "${f.id} fixed deviation:${row.n}"); accepted or discovery stay the owner's choice${open}; nothing was written`;
+}
 
 /** What one decision is, checked: the decision word and its pointer or reason. The pointer must exist (a sub-unit of the plan, an approved or applied Deviations row, a discovery file), a Critical is never accepted and is a discovery only
  *  for code this item did not change. Shared by `finding decide` and its bulk form; `idText` is the number as the person typed it. Nothing is written here. */
@@ -166,6 +177,9 @@ function resolveDecision(project: string, dir: string, s: string, f: Finding, id
     pointer = reason;
     decision = 'accepted';
   }
+  refuseMark(decision === 'accepted' ? '--accepted' : '--outside', pointer);
+  const link = linkRefusal(readOr(planPath(dir, s)), s, f, decision, pointer);
+  if (link !== null) throw new BurhanError(link);
   return { decision, pointer };
 }
 
@@ -234,6 +248,7 @@ export function findingDecideMany(root: string, slug: string | undefined, o: { s
   const said = act.under === null ? oneLine(o.said, '--said') : '';
   if (act.under === null && !/[\p{L}\p{N}]/u.test(said)) throw new BurhanError(`--said is needed: the owner's own words that gave these decisions, quoted (finding decide ${s} --said "<the owner's words>" --by <name> --entry "<n> fixed unit:<N>" …)`);
   if (Array.from(said).length > SAID_MAX) throw new BurhanError(`--said is at most ${SAID_MAX} characters: quote the part of the owner's answer that gives these decisions`);
+  refuseMark('--said', said);
   const raw = o.entry ?? [];
   if (raw.length === 0) throw new BurhanError(`finding decide ${s} --said "<words>" needs at least one --entry "<n> fixed unit:<N>", "<n> discovery <file>" or "<n> accepted <reason>"`);
   const entries = raw.map((r, i) => parseEntry(r, i + 1));

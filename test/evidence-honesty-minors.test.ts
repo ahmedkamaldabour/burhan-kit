@@ -8,7 +8,7 @@ import { fullRunFor } from '../src/lib/full-run.js';
 import { itemRecordsQuiet, type ItemRecords } from '../src/lib/verify.js';
 import { runCli } from '../src/main.js';
 import { cli, planFile, projectWithItem, read, write } from './item-fixture.js';
-import { reviewsDecided } from './findings-fixture.js';
+import { finishable } from './findings-fixture.js';
 import { ledgerFor, NODE, recordProject, verifyRun } from './record-fixture.js';
 import { capture, tmpDir } from './helpers.js';
 
@@ -36,11 +36,7 @@ test('stage-finish.md says the burhan verify command must match WF_FULL_TEST_REG
   assert.ok(s.includes('(with the key empty it says `cannot tell`)'));
 });
 
-const complete = async (dir: string): Promise<void> => {
-  write(planFile(dir), read(planFile(dir))
-  .replace(/^- \*\*Overall status:\*\* .*$/m, '- **Overall status:** In progress').replace(/· ⬜ Draft$/gm, '· ✅ Reviewed').replace(/- \[ \]/g, '- [x]'));
-  await reviewsDecided(dir);
-};
+const complete = async (dir: string): Promise<void> => { await finishable(dir); }; // every box ticked on its record (036)
 
 test('a record whose command does not match: the full run line names WF_FULL_TEST_REGEX and item finish names WF_EVIDENCE_REGEX (AC-03)', async () => {
   const dir = await recordProject('process[.]exitCode', "WF_EVIDENCE_REGEX='nothing-matches-this'\n");

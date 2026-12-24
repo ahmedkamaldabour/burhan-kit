@@ -7,7 +7,7 @@ import { readProjectConfig } from './config.js';
 import { BurhanError } from './errors.js';
 import { findProject } from './find-project.js';
 import { realTarget } from './fs-safe.js';
-import { evidenceMatches } from '../hooks/core/evidence-cmd.mjs';
+import { evidenceMatches, isPiped } from '../hooks/core/evidence-cmd.mjs';
 import { isAbsoluteOverride } from '../hooks/core/store.mjs';
 import { patternOf } from './pattern.js';
 import { itemRecordsQuiet, type ItemRecords } from './verify.js';
@@ -111,23 +111,8 @@ export function skillsFromTold(target: string, env: Env = process.env): Record<s
   return byItem(pairs);
 }
 
-/** True when the command line holds a pipeline: a `|` outside quotes that is not `||`. A shell reports the
- *  last command's status for a pipeline, so the exit the ledger recorded can hide a failing first command.
- *  Heuristic, like the hooks' shell-write reader: a heredoc body is data, so scanning stops at its first line break. */
-export function isPiped(cmd: string): boolean {
-  let quote = '';
-  let heredoc = false;
-  for (let i = 0; i < cmd.length; i++) {
-    const c = cmd[i]!;
-    if (quote) { if (c === '\\' && quote === '"') i++; else if (c === quote) quote = ''; continue; }
-    if (c === '\\') { i++; continue; }
-    if (c === '"' || c === "'" || c === '`') { quote = c; continue; }
-    if (c === '\n') { if (heredoc) return false; continue; }
-    if (c === '<' && cmd[i + 1] === '<') { if (cmd[i + 2] === '<') i += 2; else { heredoc = true; i++; } continue; } // `<<<` is a here-string, `<<` a heredoc
-    if (c === '|') { if (cmd[i + 1] === '|') { i++; continue; } return true; }
-  }
-  return false;
-}
+// The hooks' ledger reads the same pipes (src/hooks/core/evidence-cmd.mts): a piped run is recorded there as result unknown.
+export { isPiped } from '../hooks/core/evidence-cmd.mjs';
 
 const line = (r: LedgerRecord): string =>
   `${r.ts}  ${r.agent}  ${r.session}/${r.turn}${r.part ? `.${r.part}` : ''} #${r.seq}  ` +

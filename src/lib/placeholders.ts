@@ -1,6 +1,7 @@
 import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { kitDir } from './kit.js';
+import { fenced } from '../hooks/core/item-model.mjs';
 
 /** A template line that is data to fill in: a field (`- **Label:** …`), a table row, a line that is only `<…>`, or a heading with `<…>`. The knowledge-review line is not one: it is decided after QC, so at plan time it stays as the template gives it. */
 const DATA_LINE = /^(?:- \*\*|\||<[^<>\n]+>$|#{2,3} |> As a <)/;
@@ -25,18 +26,21 @@ export function placeholderLines(text: string, template: string): string[] {
 }
 
 /** Data rows of a table with no text in any cell (a row left empty); a separator row and a header row are not. Lines in a code fence are not read. */
-export function emptyTableRows(text: string): number {
-  const lines = text.split('\n').map((l) => l.replace(/\r$/, '').trim());
-  let fence = false;
-  let n = 0;
+export const emptyTableRows = (text: string): number => emptyTableRowLines(text).length;
+
+/** The indexes (0-based) of those rows. */
+function emptyTableRowLines(text: string): number[] {
+  const raw = text.split('\n').map((l) => l.replace(/\r$/, ''));
+  const inFence = fenced(raw); // the one fence reader every check uses (036 review #57)
+  const lines = raw.map((l) => l.trim());
+  const out: number[] = [];
   lines.forEach((l, i) => {
-    if (/^(```|~~~)/.test(l)) { fence = !fence; return; }
-    if (fence || !l.startsWith('|') || !/\|$/.test(l)) return;
+    if (inFence[i] || !l.startsWith('|') || !/\|$/.test(l)) return;
     const cells = l.replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
     const inTable = (lines[i - 1] ?? '').startsWith('|');
-    if (inTable && cells.length >= 2 && cells.every((c) => c === '')) n++;
+    if (inTable && cells.length >= 2 && cells.every((c) => c === '')) out.push(i);
   });
-  return n;
+  return out;
 }
 
 /** The template `<name>.md`: the project's own under `.burhan/templates/`, else the one this kit ships. null when neither is a plain file. */
@@ -51,9 +55,13 @@ export function projectTemplate(project: string, name: string): string | null {
 export function placeholderReport(project: string, text: string, template: 'story' | 'plan' | 'build-spec' | 'findings'): string | null {
   const t = projectTemplate(project, template);
   const left = t === null ? [] : placeholderLines(text, t);
-  const empty = emptyTableRows(text);
+  const emptyAt = emptyTableRowLines(text);
+  const empty = emptyAt.length;
   if (left.length === 0 && empty === 0) return null;
+  // The first line it is about (036 QC #28): the first placeholder line or empty row of the text.
+  const lines = text.split('\n').map((l) => l.replace(/\r$/, '').trim());
+  const first = Math.min(...[lines.findIndex((l) => left.includes(l)), ...emptyAt].filter((i) => i >= 0));
   const shown = left.slice(0, 3).map((l) => (l.length > 90 ? `${l.slice(0, 90)}…` : l)).join(' · ');
   const parts = [left.length > 0 ? `${left.length} template placeholder${left.length === 1 ? '' : 's'} left: ${shown}${left.length > 3 ? ` · and ${left.length - 3} more` : ''}` : '', empty > 0 ? `${empty} empty table row${empty === 1 ? '' : 's'}` : ''].filter(Boolean);
-  return `${parts.join('; ')} in the ${template === 'build-spec' ? 'build spec' : template}`;
+  return `line ${first + 1}: ${parts.join('; ')} in the ${template === 'build-spec' ? 'build spec' : template}`;
 }

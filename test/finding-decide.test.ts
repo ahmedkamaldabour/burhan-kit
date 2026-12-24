@@ -162,3 +162,17 @@ test('a given name that has a tool word after its first word is a person when it
   assert.equal((await decide(dir, 1, '--fixed', 'unit:1', '--by', 'Hassan Cursor')).code, 0);
   assert.equal((await decide(dir, 2, '--fixed', 'unit:1', '--by', 'Ahmed Claude')).code, 2);
 });
+
+test('--accepted and --outside refuse a comment mark or a fence marker anywhere, code spans included, and write nothing (Deviations rows 57-60)', async () => {
+  const dir = await three();
+  // Changed from row 57: the last reason (a mark in backticks) was written; now it is refused.
+  for (const reason of ['cosmetic <!-- hidden', 'cosmetic ~~~ here', 'cosmetic, the `<!--` is quoted']) {
+    const r = await decide(dir, 1, '--accepted', reason, '--by', OWNER);
+    assert.equal(r.code, 2, reason);
+    assert.match(r.err, /--accepted holds (an HTML comment opener|a tilde fence): .*write the mark in words .*nothing was written/, reason);
+    assert.equal(row(dir, 1), '| 1 | Minor | src/a.ts:1 minor |  |  |  |');
+  }
+  const ok = await decide(dir, 1, '--accepted', 'cosmetic, an HTML comment opener in words', '--by', OWNER);
+  assert.equal(ok.code, 0, ok.err);
+  assert.match(row(dir, 1), /\| accepted \| cosmetic, an HTML comment opener in words \|/);
+});

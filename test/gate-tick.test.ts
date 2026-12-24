@@ -61,6 +61,8 @@ test('real verification and QC gates need their files', async () => {
   write(join(itemDir(dir), 'reviews', 'foo-qc.md'), '# Q\n- **Performed by:** Claude · Sonnet 5.5 · fresh subagent\n- **Verdict:** FAIL — 2 issues\n');
   assert.equal((await tick(dir, 'QC / convergence')).code, 2); // a FAIL is not a pass
   write(join(itemDir(dir), 'reviews', 'foo-qc.md'), '# Q\n- **Performed by:** Claude · Sonnet 5.5 · fresh subagent\n- **Verdict:** PASS\n');
+  assert.match((await tick(dir, 'QC / convergence')).err, /the QC report is not accepted/); // a PASS waits for the owner's acceptance (036 AC-07)
+  write(join(itemDir(dir), 'reviews', 'foo-qc.md'), '# Q\n- **Performed by:** Claude · Sonnet 5.5 · fresh subagent\n- **Verdict:** PASS\n- **Accepted by:** dev · 2026-10-27\n\n## Findings\n\nNo findings.\n');
   assert.equal((await tick(dir, 'QC / convergence')).code, 0);
 });
 
@@ -96,7 +98,7 @@ test('the review gate is not met by a plan whose sub-units are not read', async 
   write(planFile(dir), read(planFile(dir)).replace(/### Sub-unit/g, '### Subunit'));
   const r = await tick(dir, 'Per sub-unit: review done', '--evidence', 'x');
   assert.equal(r.code, 2);
-  assert.match(r.err, /no sub-unit/i);
+  assert.match(r.err, /plan-no-subunits: line \d+ \(the heading it belongs under\): the sub-unit breakdown has no "### Sub-unit N/); // the plan breaks the contract: the tick is refused before its box is read (036)
 });
 
 test('a gate the route does not need is ticked with "not needed" evidence; a gate it needs is not, whatever the evidence', async () => {
@@ -114,6 +116,7 @@ test('a gate the route does not need is ticked with "not needed" evidence; a gat
   assert.match(refused.err, /not needed/);
   assert.equal((await tick(dir, 'QC / convergence', '--evidence', 'not needed: a bounded bug has no QC')).code, 0);
   assert.match(read(planFile(dir)).split('\n').find((l) => l.includes('QC / convergence')) ?? '', /^- \[x\].* — not needed: a bounded bug has no QC$/);
+  assert.doesNotMatch((await cli(dir, ['item', 'check', 'foo'])).out, /the box "QC \/ convergence/, 'the "not needed" evidence of an older box is read whatever its words (036 review #11)');
 
   const arch = await projectWithItem(); // a feature / architectural item needs QC
   const still = await tick(arch, 'QC / convergence', '--evidence', 'not needed: skipping');

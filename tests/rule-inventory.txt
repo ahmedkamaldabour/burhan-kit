@@ -322,3 +322,10 @@ R320|phases/enforcement.md|it shows the last 20 lines of the output after a pass
 R321|phases/autopilot.md|writes `report.md` in the chat language of the bindings
 R322|phases/autopilot.md|Without `--id` the run id says what the run is
 R323|phases/autopilot.md|`autopilot report` writes it beside `report.md` as `pr-body.md`
+R324|phases/enforcement.md|**One strict reading of an item's files.**
+R325|phases/enforcement.md|records the run's result as unknown, never a pass or a failure
+R326|phases/review.md|or a finding of a review still has none
+R327|phases/stage-build.md|a piped run reaches the evidence ledger as result unknown
+R328|phases/stage-build.md|For a review finding the row names it with `--finding <n>`
+R329|agents/claude/burhan-reviewer.md|give your section its own `- **Diff:**` line
+R330|phases/stage-build.md|the link binds only a `fixed` decision, which must point to that row

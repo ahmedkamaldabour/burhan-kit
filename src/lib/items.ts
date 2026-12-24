@@ -1,4 +1,5 @@
 import { acceptedForm, satisfiedClose } from '../hooks/core/item-model.mjs';
+import { fieldValue } from '../hooks/core/item-contract.mjs';
 import { displayId } from '../hooks/core/item-id.mjs';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -146,7 +147,8 @@ export function readItem(dir: string, slug: string, projectDir: string): Item {
     typeScope,
     parent: filled(field(story, 'Parent')) ?? '—',
     dependsOn: filled(field(story, 'Depends on')) ?? '—',
-    state: deriveState(statusWord(field(story, 'Status')), statusWord(field(plan, 'Overall status')), statusWord(field(findings, 'Status')),
+    // A status is read only from its own field line, outside a code fence: a `**Status:**` in prose or in an example never decides it.
+    state: deriveState(statusWord(fieldValue(story, 'Status', true)), statusWord(fieldValue(plan, 'Overall status', true)), statusWord(fieldValue(findings, 'Status', true)),
       verdict(field(qc, 'Verdict')), accepted(fieldLine(qc, 'Accepted by')), routeHasQ(typeScope), typeScope === '—' && !existsSync(qcFile), satisfied),
     lastActivity: lastActivity(projectDir, dir),
   };

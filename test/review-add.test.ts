@@ -8,7 +8,7 @@ const BY = 'Claude · Sonnet 5.5 · fresh subagent';
 const add = (dir: string, ...args: string[]) => cli(dir, ['review', 'add', 'foo', ...args]);
 const reviews = (dir: string, name: string): string => join(itemDir(dir), 'reviews', name);
 
-test('review add writes a review section for a sub-unit with Performed by in the exact form, and the item still checks', async () => {
+test('review add writes a review section for a sub-unit with Performed by in the exact form; item check names what the section still lacks (036 AC-01, AC-09)', async () => {
   const dir = await projectWithItem();
   const r = await add(dir, '--kind', 'review', '--unit', '1', '--by', BY);
   assert.equal(r.code, 0, r.err);
@@ -17,7 +17,11 @@ test('review add writes a review section for a sub-unit with Performed by in the
   assert.match(text, /## Sub-unit 1 — review\n- \*\*Performed by:\*\* Claude · Sonnet 5.5 · fresh subagent/);
   assert.equal((await add(dir, '--kind', 'review', '--unit', '2', '--by', BY, '--text', 'No findings.')).code, 0);
   assert.match(read(reviews(dir, 'foo-review.md')), /## Sub-unit 2 — review[\s\S]*No findings\./);
-  assert.equal((await cli(dir, ['item', 'check', 'foo'])).code, 0);
+  const check = await cli(dir, ['item', 'check', 'foo']);
+  assert.equal(check.code, 1, check.out); // a section is done once it has its findings part and says what it read and ran
+  assert.match(check.out, /finding-part-missing: line 4: review Sub-unit 1 has neither a findings table nor "No findings\."/);
+  assert.match(check.out, /section-record: line 4: review Sub-unit 1 does not say which changes it read/);
+  assert.doesNotMatch(check.out, /performed-by/);
 });
 
 test('the section it writes is what lets a sub-unit be set Reviewed', async () => {
@@ -51,7 +55,11 @@ test('a QC report needs a verdict that starts PASS or FAIL; a second one needs a
   assert.match(again.err, /--round/);
   assert.equal((await add(dir, '--kind', 'qc', '--by', BY, '--verdict', 'PASS', '--round', '2')).code, 0);
   assert.match(read(reviews(dir, 'foo-qc-r2.md')), /\*\*Verdict:\*\* PASS/);
-  assert.equal((await cli(dir, ['item', 'check', 'foo'])).code, 0);
+  const check = await cli(dir, ['item', 'check', 'foo']);
+  assert.equal(check.code, 1, check.out); // neither report has its findings part or its record yet
+  // Every refusal says where it is (036 review #31; AC-15): a report with no findings part has no line to name, and says so.
+  assert.match(check.out, /finding-part-missing: no line \(it is not in the file\): QC round 2 has neither a findings table nor "No findings\."/);
+  assert.doesNotMatch(check.out, /qc-verdict-missing|performed-by/);
 });
 
 test('a verification report is written the same way; an unknown kind or a review without --unit is refused', async () => {
@@ -87,4 +95,20 @@ test('a --text with a heading hidden behind a lone CR or U+2028 is refused, and 
   }
   assert.equal((await add(dir, '--kind', 'review', '--unit', '2', '--by', BY, '--text', 'line one\nline two')).code, 0);
   assert.match(read(reviews(dir, 'foo-review.md')), /line one\nline two/);
+});
+
+test('review add names the note form the reader allows: one line after writing, with the known labels (Re-review among them) and how a note line may start; the reviewer texts say to write notes only under those labels (036 QC r5 #60; AC-02, AC-15)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { KNOWN_LABELS } = await import('../src/hooks/core/findings-read.mjs');
+  const { kitDir } = await import('../src/lib/kit.js');
+  assert.ok(KNOWN_LABELS.includes('Re-review'));
+  const dir = await projectWithItem();
+  const r = await add(dir, '--kind', 'review', '--unit', '1', '--by', BY);
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, new RegExp(`notes after the findings go under a known label \\(${KNOWN_LABELS.join(', ')}\\)`));
+  assert.match(r.out, /each note line starts with a letter, a digit, \*, _, a backtick, \(, ' or "/);
+  const q = await add(dir, '--kind', 'qc', '--by', BY, '--verdict', 'PASS');
+  assert.match(q.out, /notes after the findings go under a known label/);
+  for (const f of [join('agents', 'claude', 'burhan-reviewer.md'), join('skills', 'shared', 'burhan-review', 'SKILL.md')])
+    assert.match(readFileSync(join(kitDir(), f), 'utf8'), /only under a label `review add` names/, f);
 });

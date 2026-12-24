@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { itemForTurn, itemSlugs, stateNow, stripProject, turnEditFiles, type Ctx } from './lib.mjs';
 import { atomicPrivateWrite, evidenceRoot, linkedItem, projectKey, safeId } from './store.mjs';
+import { isPiped } from './evidence-cmd.mjs';
 
 const OFF = new Set(['off', 'no', 'false', '0']);
 const isWindows = process.platform === 'win32';
@@ -120,7 +121,8 @@ export function evidenceRecord(ctx: Ctx): void {
       } else {
         line.cmd = step.cmd;
         line.exit = step.exit;
-        line.status = step.status;
+        // A pipeline's exit is its last command's, so the ledger cannot know how the run before the pipe ended: its result is unknown, never a pass or a failure.
+        line.status = (step.status === 'ok' || step.status === 'failed') && isPiped(string(step.cmd)) ? 'unknown' : step.status;
       }
       if (step.by !== undefined && step.by !== null && step.by !== false && step.by !== '') line.by = step.by;
       line.item = item; line.phase = phase; line.project = ctx.project;

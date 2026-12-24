@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { itemBlock, itemResolved, itemRoute, itemSlugs, stateNow, type Ctx } from './lib.mjs';
 import { linkedItem, markSkillTold, safeId, skillTold } from './store.mjs';
 import { SKILLS, invokeText } from './skill-table.mjs';
+import { fieldValue } from './item-contract.mjs';
 
 /** The environment the session store is read with: the project's config over the process environment (as session-gates and turn-audit). */
 export const storeEnv = (ctx: Ctx): NodeJS.ProcessEnv => ({ ...ctx.env, ...ctx.cfg });
@@ -17,8 +18,7 @@ const STATUS_WORDS = ['In progress', 'Draft', 'Approved', 'Completed', 'Paused',
 function status(file: string, label: string): string | null {
   let text: string;
   try { text = readFileSync(file, 'utf8'); } catch { return null; }
-  const m = new RegExp(`\\*\\*${label}:\\*\\*[ \\t]*([^\\n]*)`).exec(text);
-  const v = m ? m[1].replace(/\*/g, '').trim() : '';
+  const v = (fieldValue(text, label) ?? '').replace(/\*/g, '').trim(); // the field line itself, never a mention in prose or in a code fence
   if (v === '' || /<[^>\n]{0,400}>| \| | → /.test(v)) return null;
   return STATUS_WORDS.find((w) => new RegExp(`^${w}(?=$|[ \\t(,;—])`).test(v)) ?? null;
 }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { cli, itemDir, planFile, projectWithItem, read, storyFile, unitLine, write } from './item-fixture.js';
 import { storyIsApproved } from '../src/hooks/core/item-contract.mjs';
-import { qcDecided } from './findings-fixture.js';
+import { qcDecided, RECORD } from './findings-fixture.js';
 
 const approve = (dir: string, what: string, ...args: string[]) => cli(dir, ['approve', what, 'foo', ...args]);
 const gate = (dir: string, text: string): string => read(planFile(dir)).split('\n').find((l) => l.includes(text)) ?? '';
@@ -56,9 +56,9 @@ test('--by must be a person: agent names, placeholders, separators and nothing a
 test('approve qc needs a PASS report and writes Accepted by', async () => {
   const dir = await projectWithItem();
   assert.equal((await approve(dir, 'qc', '--by', 'dev-dabour')).code, 2); // no report
-  await cli(dir, ['review', 'add', 'foo', '--kind', 'qc', '--by', 'Claude · Sonnet 5.5 · fresh subagent', '--verdict', 'FAIL — 1 issue']);
+  await cli(dir, ['review', 'add', 'foo', '--kind', 'qc', '--by', 'Claude · Sonnet 5.5 · fresh subagent', '--verdict', 'FAIL — 1 issue', '--text', RECORD]);
   assert.equal((await approve(dir, 'qc', '--by', 'dev-dabour')).code, 2); // FAIL is not accepted
-  await cli(dir, ['review', 'add', 'foo', '--kind', 'qc', '--by', 'Claude · Sonnet 5.5 · fresh subagent', '--verdict', 'PASS', '--round', '2']);
+  await cli(dir, ['review', 'add', 'foo', '--kind', 'qc', '--by', 'Claude · Sonnet 5.5 · fresh subagent', '--verdict', 'PASS', '--round', '2', '--text', RECORD]);
   await qcDecided(dir, 'qc:1');
   await qcDecided(dir);
   assert.equal((await approve(dir, 'qc', '--by', 'dev-dabour')).code, 0);
@@ -95,7 +95,7 @@ test('the Status that is changed is the real one, not a line shown inside a code
 
 test('approve qc writes Accepted by without expanding $ patterns', async () => {
   const dir = await projectWithItem();
-  await cli(dir, ['review', 'add', 'foo', '--kind', 'qc', '--by', 'Claude · Sonnet 5.5 · fresh subagent', '--verdict', 'PASS']);
+  await cli(dir, ['review', 'add', 'foo', '--kind', 'qc', '--by', 'Claude · Sonnet 5.5 · fresh subagent', '--verdict', 'PASS', '--text', RECORD]);
   await qcDecided(dir);
   const before = read(join(itemDir(dir), 'reviews', 'foo-qc.md')).split('\n').length;
   assert.equal((await approve(dir, 'qc', '--by', "Amer$'x")).code, 0);

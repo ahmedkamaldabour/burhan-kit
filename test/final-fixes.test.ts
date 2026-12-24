@@ -4,7 +4,8 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path';
 import { tmpDir } from './helpers.js';
 import { cli, planFile, storyFile, project, projectWithItem, read, setPlanStatus, write } from './item-fixture.js';
-import { qcDecided } from './findings-fixture.js';
+import { qcDecided, RECORD } from './findings-fixture.js';
+import { emptyTableRows } from '../src/lib/placeholders.js';
 
 test('item set plan completed does not skip item finish: it is refused and says which command', async () => {
   const dir = await projectWithItem();
@@ -146,7 +147,7 @@ test('a group heading written by hand in the template\'s form counts for each un
 const QC_BY = 'claude · Sonnet 5.5 · fresh subagent';
 test('approve qc ticks the QC gate, as approve story and approve plan tick theirs', async () => {
   const dir = await projectWithItem();
-  await cli(dir, ['review', 'add', 'foo', '--kind', 'qc', '--by', QC_BY, '--verdict', 'PASS']);
+  await cli(dir, ['review', 'add', 'foo', '--kind', 'qc', '--by', QC_BY, '--verdict', 'PASS', '--text', RECORD]);
   await qcDecided(dir);
   assert.equal((await cli(dir, ['approve', 'qc', 'foo', '--by', 'dev-dabour'])).code, 0);
   assert.match(read(planFile(dir)), /^- \[x\] QC \/ convergence/m);
@@ -157,7 +158,7 @@ test('review add refuses a sub-unit the plan does not have, and a QC round that 
   const bad = await cli(dir, ['review', 'add', 'foo', '--kind', 'review', '--unit', '99', '--by', QC_BY]);
   assert.equal(bad.code, 2);
   assert.match(bad.err, /Sub-unit 99/);
-  const skip = await cli(dir, ['review', 'add', 'foo', '--kind', 'qc', '--round', '9', '--by', QC_BY, '--verdict', 'FAIL — 1 issue']);
+  const skip = await cli(dir, ['review', 'add', 'foo', '--kind', 'qc', '--round', '9', '--by', QC_BY, '--verdict', 'FAIL — 1 issue', '--text', RECORD]);
   assert.equal(skip.code, 2);
   assert.match(skip.err, /round/);
 });
@@ -165,7 +166,7 @@ test('review add refuses a sub-unit the plan does not have, and a QC round that 
 test('a plan whose QC passed is reopened by a command that records why, and only with that reason', async () => {
   const dir = await projectWithItem();
   setPlanStatus(dir, 'Completed');
-  await cli(dir, ['review', 'add', 'foo', '--kind', 'qc', '--by', QC_BY, '--verdict', 'PASS']);
+  await cli(dir, ['review', 'add', 'foo', '--kind', 'qc', '--by', QC_BY, '--verdict', 'PASS', '--text', RECORD]);
   assert.equal((await cli(dir, ['item', 'set', 'foo', 'plan', 'in-progress'])).code, 2);
   const r = await cli(dir, ['item', 'set', 'foo', 'plan', 'in-progress', '--reopen', 'a defect escaped: the date is off']);
   assert.equal(r.code, 0, r.err);
@@ -247,9 +248,9 @@ test('an item folder name that starts with a dot is refused (status would not li
 
 test('a report that quotes the Performed by label inside a finding is not read as having a second, wrong Performed by', async () => {
   const dir = await projectWithItem();
-  await cli(dir, ['review', 'add', 'foo', '--kind', 'qc', '--by', QC_BY, '--verdict', 'PASS']);
+  await cli(dir, ['review', 'add', 'foo', '--kind', 'qc', '--by', QC_BY, '--verdict', 'PASS', '--text', RECORD]);
   const file = join(dir, '.burhan', 'work', 'foo', 'reviews', 'foo-qc.md');
-  write(file, `${read(file)}\n| 3 | Minor | the contract reads \`**Performed by:** x\` anywhere, and "Amer · m · human'" is a quote |\n- note: the field **Performed by:** is checked\n`);
+  write(file, `${read(file)}\n| quote | Minor | the contract reads \`**Performed by:** x\` anywhere, and "Amer · m · human'" is a quote |\n- note: the field **Performed by:** is checked\n`); // a table row that quotes the label, not a finding row (036 reads every finding row)
   const r = await cli(dir, ['item', 'check', 'foo']);
   assert.doesNotMatch(r.out, /performed-by-form/);
   await qcDecided(dir);
@@ -257,4 +258,12 @@ test('a report that quotes the Performed by label inside a finding is not read a
   // a real second field line with a wrong form is still named
   write(file, `${read(file)}\n- **Performed by:** nobody\n`);
   assert.match((await cli(dir, ['item', 'check', 'foo'])).out, /performed-by-form/);
+});
+
+test('the empty-table-row check reads code fences the way every other reader does (fenced): a line of four spaces and a fence marker opens no block, and a longer fence is closed only by a fence as long (036 review #57)', () => {
+  const table = '| a | b |\n|---|---|\n|  |  |\n';
+  assert.equal(emptyTableRows(table), 1);
+  assert.equal(emptyTableRows(`    \`\`\`\n${table}`), 1, 'an indented marker is no fence');
+  assert.equal(emptyTableRows(`\`\`\`\`\nx\n\`\`\`\n\`\`\`\`\n${table}`), 1, 'a 3-backtick line inside a 4-backtick block does not close it');
+  assert.equal(emptyTableRows(`\`\`\`\n${table}\`\`\`\n`), 0, 'a row inside a real fence is an example');
 });

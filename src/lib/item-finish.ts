@@ -1,6 +1,5 @@
 import { existsSync } from 'node:fs';
 import type { Io } from '../main.js';
-import { checkText, hasContractMarker } from '../hooks/core/item-contract.mjs';
 import { evidenceMatches, type Tester } from '../hooks/core/evidence-cmd.mjs';
 import { readProjectConfig, refusedLineOf } from './config.js';
 import { appliedSentence } from './deviation.js';
@@ -8,6 +7,7 @@ import { BurhanError } from './errors.js';
 import { isPiped, ledgerDir, tryReadLedger, type LedgerRecord } from './evidence.js';
 import { putFile, realTarget } from './fs-safe.js';
 import { gateOf, gateOpen, gateSentence, readItemFindings } from './findings.js';
+import { problemsSentence, stepProblems } from './item-check.js';
 import { fenced, itemFolder, openDeviations, overallStatus, planPath, planRoute, routeNeeds, setFieldLine, traceProblem, units, untracedDeviations, readForWrite } from './item-files.js';
 import { assertInside, oneLine } from './item-io.js';
 import { patternOf } from './pattern.js';
@@ -15,6 +15,8 @@ import { docsLocation } from './status.js';
 import { editAfter, itemRecords, judgeVerify } from './verify.js';
 
 const regex = patternOf;
+/** The problem codes item finish names in its own sentences (or judges itself: the proof), so the item check sentence leaves them out. */
+const FINISH_SAYS = ['deviation-open', 'deviation-untraced', 'finding-undecided', 'finding-part-missing', 'review-section-missing', 'proof-missing'] as const;
 /** Matches nothing: a proof pattern that is set but not usable (the hooks refuse it) recognises no proof. */
 const NEVER: Tester = { test: () => false };
 
@@ -34,9 +36,6 @@ export function itemFinish(target: string, slug: string | undefined, io: Io, o: 
   const stated = oneLine(o.evidence, '--evidence');
 
   const open: string[] = [];
-  // An untraced approved row gets its own sentence below (the row and the command), so the contract sentence leaves it out.
-  const faults = checkText('plan', plan).filter((f) => f.code !== 'deviation-untraced');
-  if (faults.length > 0 && hasContractMarker(plan)) open.push(`the plan breaks the contract: ${faults.map((f) => f.code).join(', ')} (burhan item check ${s})`);
   const stops = openDeviations(plan);
   if (stops.length > 0) open.push(`a deviation is open (Deviations row ${stops.map((d) => d.n).join(', ')}): the owner decides it first (burhan deviation resolve ${s})`);
   // An approved row says which sub-unit carried it out (burhan deviation done). It is asked for whatever the plan's Contract line says: only the form of the trace is read.
@@ -68,6 +67,10 @@ export function itemFinish(target: string, slug: string | undefined, io: Io, o: 
   }
   if (start === -1 || boxes === 0) open.push('the plan has no gate checklist that is read ("## Gate checklist" with "- [ ]" lines)');
   if (gates.length > 0) open.push(`gates still open: ${gates.join(', ')}`);
+  // Everything else the item's files hold that is not right, read the one way every step reads it (item check): the sentences above already name an open deviation, an untraced row
+  // and the findings of the reviews, and the proof is judged just below.
+  const problems = stepProblems(target, s, 'finish', o.docs, FINISH_SAYS);
+  if (problems.length > 0) open.push(problemsSentence(s, problems));
   if (open.length > 0) throw new BurhanError(`cannot finish ${s}: ${open.join('; ')}`);
 
   // The proof. First the records `burhan verify` wrote: among the runs of a proof command, the latest one taken on the current code state decides — a pass

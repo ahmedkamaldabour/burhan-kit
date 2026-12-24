@@ -31,12 +31,13 @@ test('"No findings." is the one line that says there are none; a header with no 
   assert.equal(reviewScopes('f', review('## Sub-unit 1 — review\n\n```\n### Findings\nNo findings.\n```\n'))[0]!.state, 'missing');
 });
 
-test('an old review (the table "Owner | Resolution", no Findings heading) is not parsed: no finding, no problem (AC-11)', () => {
+test('an old review (the table "Owner | Resolution", no Findings heading) gives no finding, and its table is named as a table that is not read (AC-11; 036 AC-02)', () => {
   const old = review('## Sub-unit 1 — review · short\n\n| # | Severity | Finding (file:line) | Owner | Resolution |\n|---|----|----|----|----|\n| 1 | Minor | src/a.ts:1 x | | |\n');
   const [s] = reviewScopes('f', old);
   assert.equal(s!.state, 'missing');
   assert.deepEqual(s!.findings, []);
-  assert.deepEqual(s!.problems, []);
+  assert.deepEqual(s!.problems.map((p) => p.line), [6]);
+  assert.match(s!.problems[0]!.message, /a findings table row that is not read: review Sub-unit 1 has no "### Findings" heading above it/);
 });
 
 test('a malformed row is named with its file and line, never skipped (AC-10)', () => {
@@ -128,6 +129,12 @@ test('addRow makes the Findings heading at the end of the section, then adds row
   assert.equal(again.state, 'table');
   assert.deepEqual(again.findings.map((f) => f.id), [3]);
   assert.ok(!/^No findings\.$/m.test(text.slice(text.indexOf('## Sub-unit 2'))));
+});
+
+test('addRow never writes into a code block: a table line inside a fence in the findings part is not the table, so the new row is read (036 QC r7 #65)', () => {
+  const text = review('## Sub-unit 1 — review\n- **Performed by:** a · b · human\n\n### Findings\n\n```\n| # | Severity | Finding (file:line) | Decision | Pointer or reason | Decided by |\n```\n');
+  const out = addRow(text, reviewScopes('f', text)[0]!, rowLine({ id: 1, severity: 'Minor', text: 'new' }));
+  assert.deepEqual(reviewScopes('f', out)[0]!.findings.map((f) => f.id), [1], 'the new row is read');
 });
 
 test('a QC report gets a level-2 Findings heading; CRLF files keep their line ends', () => {

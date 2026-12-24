@@ -69,3 +69,10 @@ test('a stale story reports only the story, not a raw output saved next to it', 
   assert.match(out, /STALE-STATUS GATE: `\.burhan\/work\/foo\/foo-story\.md` says/u);
   assert.doesNotMatch(out, /repro\/red\.txt` says/u);
 });
+
+// ---- 036 review #58: gate E reads code fences with the one reader every check uses (fenced) ----
+test('a Draft and Reviewed pair inside a tilde fence is ignored, and a 3-backtick line inside a 4-backtick block does not end it (036 review #58)', async () => {
+  assert.equal(stale(await audit({ [`${D}/foo/foo-story.md`]: '~~~\n**Status:** Draft\n✅ Reviewed\n~~~\n' })), false, 'a tilde fence is a fence');
+  assert.equal(stale(await audit({ [`${D}/foo/foo-story.md`]: '````\n```\n````\n**Status:** Draft\n✅ Reviewed\n' })), true, 'the pair after the closed 4-backtick block is read');
+  assert.equal(stale(await audit({ [`${D}/foo/foo-story.md`]: '    ```\n**Status:** Draft\n✅ Reviewed\n' })), true, 'an indented marker opens no fence');
+});

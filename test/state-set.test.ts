@@ -11,7 +11,8 @@ const CLI = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'cli.js')
 const FILE = ['# State', '', '## Now', '', '### alpha', '- **Route:** change / bounded · **Mode:** step', '- **Next action:** one', '', '### beta', '- **Route:** change / bounded · **Mode:** step', '- **Next action:** two', '', '## Waiting on you', '- nothing', ''].join('\n');
 const setup = (text = FILE): string => { const dir = project(); writeFileSync(join(dir, STATE), text); return dir; };
 const state = (dir: string): string => readFileSync(join(dir, STATE), 'utf8');
-const planOf = (route: string, status: string): string => `# p\n- **Route:** ${route}\n- **Overall status:** ${status}\n- **Contract:** 1\n`;
+/** A plan without the Contract line: these tests are about the closed line and the Close-out box, and an item made with the contract is first checked in full (036). */
+const planOf = (route: string, status: string): string => `# p\n- **Route:** ${route}\n- **Overall status:** ${status}\n`;
 const run = (cwd: string, args: string[]): Promise<{ code: number; err: string }> => new Promise((resolve, reject) => {
   const child = spawn(process.execPath, [CLI, ...args], { cwd });
   let err = '';
@@ -152,7 +153,7 @@ const BOX = '- [ ] Close-out in the state file';
 const alphaPlan = (dir: string): string => join(dir, DOCS, 'alpha', 'alpha-implementation-plan.md');
 /** A plan with a gate checklist. A second Close-out line sits after it, outside the checklist: it must never change. */
 const withChecklist = (route: string, status: string, box = BOX, eol = '\n'): string =>
-  ['# p', `- **Route:** ${route}`, `- **Overall status:** ${status}`, '- **Contract:** 1', '', '## Gate checklist', '- [x] Plan approved', box, '', '## 1. Decisions', BOX, ''].join(eol);
+  ['# p', `- **Route:** ${route}`, `- **Overall status:** ${status}`, '', '## Gate checklist', '- [x] Plan approved', box, '', '## 1. Decisions', BOX, ''].join(eol); // no Contract line: see planOf
 const CLOSE = ['state', 'close', 'alpha', '--outcome', 'Done (no QC)', '--commit', '5ae9a09', '--folder', '.burhan/work/alpha'];
 const CLOSED_LINE = '- alpha · refactor / bounded · Done (no QC) · 5ae9a09 · .burhan/work/alpha';
 const ticked = (before: string): string => before.replace(BOX, `- [x] Close-out in the state file — ${EVIDENCE}`); // the first (checklist) box only

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { projectKey } from '../src/lib/evidence.js';
 import { tmpDir } from './helpers.js';
 import { cli, itemDir, planFile, project, projectWithItem, read, write } from './item-fixture.js';
-import { reviewsDecided } from './findings-fixture.js';
+import { finishable, reviewsDecided } from './findings-fixture.js';
 
 const savedState = process.env.XDG_STATE_HOME;
 afterEach(() => { if (savedState === undefined) delete process.env.XDG_STATE_HOME; else process.env.XDG_STATE_HOME = savedState; });
@@ -28,8 +28,7 @@ function ledger(dir: string, recs: Rec[]): void {
 /** An item that is finished except for the one thing a test removes: plan In progress, every sub-unit Reviewed, every box ticked. */
 async function ready(): Promise<string> {
   const dir = await projectWithItem();
-  write(planFile(dir), read(planFile(dir)).replace(/^- \*\*Overall status:\*\* .*$/m, '- **Overall status:** In progress').replace(/· ⬜ Draft$/gm, '· ✅ Reviewed').replace(/- \[ \]/g, '- [x]'));
-  await reviewsDecided(dir);
+  await finishable(dir); // every box ticked on its record (036)
   return dir;
 }
 const finish = (dir: string, ...args: string[]) => cli(dir, ['item', 'finish', 'foo', ...args]);

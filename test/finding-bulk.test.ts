@@ -56,7 +56,9 @@ test('a quote with a double quote and a pipe is stored on one line and read back
   const r = await bulk(dir, '--said', 'he said "go" | then ok', '--by', OWNER, ...entries('1 fixed unit:1'));
   assert.equal(r.code, 0, r.err);
   assert.match(read(reviewFile(dir)), /\| fixed \| unit 1 — owner said: "he said 'go' \\\| then ok" \| dev-dabour · /);
-  assert.equal((await cli(dir, ['item', 'check', 'foo'])).code, 0);
+  const check = await cli(dir, ['item', 'check', 'foo']);
+  assert.doesNotMatch(check.out, /finding-row|finding-pointer/, 'the quoted row is read back whole'); // #2 and #3 are still undecided: item check names them (036 AC-01)
+  assert.match(check.out, /finding-undecided: line \d+: finding #2/);
   assert.match((await cli(dir, ['finding', 'list', 'foo'])).out, /3 findings, 2 without a decision \(1 decided\)/);
 });
 
@@ -153,4 +155,22 @@ test('the single commands keep their rows, and an older review file is read and 
   assert.match(row(dir, 3), /\| fixed \| unit 1 — owner said: /);
   assert.doesNotMatch(row(dir, 1), /owner said/);
   assert.match((await cli(dir, ['finding', 'list', 'foo'])).out, /3 findings, 0 without a decision \(3 decided\)/);
+});
+
+test('--said and an entry reason refuse a comment mark or a fence marker anywhere, code spans included, and write nothing (Deviations rows 58-60)', async () => {
+  const dir = await three();
+  discovery(dir, 'c.md');
+  const before = read(reviewFile(dir));
+  const cases: [string[], RegExp][] = [
+    [['--said', 'fix it <!-- later', '--by', OWNER, ...entries('1 fixed unit:1')], /--said holds an HTML comment opener: .*write the mark in words .*nothing was written/],
+    [['--said', 'fix it, see `-->`', '--by', OWNER, ...entries('1 fixed unit:1')], /--said holds an HTML comment closer: /],
+    [['--said', SAID, '--by', OWNER, ...entries('2 accepted the `~~~` is fine')], /entry 1 .*--accepted holds a tilde fence: /],
+    [['--said', SAID, '--by', OWNER, ...entries('3 discovery c.md | outside, see ``` here')], /entry 1 .*--outside holds a backtick fence: /],
+  ];
+  for (const [args, err] of cases) {
+    const r = await bulk(dir, ...args);
+    assert.equal(r.code, 2, args.join(' '));
+    assert.match(r.err, err);
+    assert.equal(read(reviewFile(dir)), before, 'nothing was written');
+  }
 });

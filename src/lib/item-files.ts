@@ -4,9 +4,9 @@ import { BurhanError } from './errors.js';
 import { isSlug, SLUG_RULE } from './item-io.js';
 import { matchItem, type Match } from '../hooks/core/item-id.mjs';
 
-import { deviations, fenced, openDeviations, overallStatus, planRoute, qcAccepted, qcVerdict, routeNeeds, RUNGS, setFieldLine, traceProblem, traceUnit, units, untracedDeviations, withDeviationResolved, withDeviationRow, withDeviationTrace, withRung } from '../hooks/core/item-model.mjs';
+import { deviations, fenced, openDeviations, overallStatus, planRoute, qcAccepted, qcVerdict, reviewHeadingUnits, routeNeeds, RUNGS, setFieldLine, traceProblem, traceUnit, units, untracedDeviations, withDeviationResolved, withDeviationRow, withDeviationTrace, withRung } from '../hooks/core/item-model.mjs';
 export type { Unit } from '../hooks/core/item-model.mjs';
-export { deviations, fenced, openDeviations, overallStatus, planRoute, qcAccepted, qcVerdict, routeNeeds, RUNGS, setFieldLine, traceProblem, traceUnit, units, untracedDeviations, withDeviationResolved, withDeviationRow, withDeviationTrace, withRung };
+export { deviations, fenced, openDeviations, overallStatus, planRoute, qcAccepted, qcVerdict, reviewHeadingUnits, routeNeeds, RUNGS, setFieldLine, traceProblem, traceUnit, units, untracedDeviations, withDeviationResolved, withDeviationRow, withDeviationTrace, withRung };
 
 /** The item folders of the docs location: every directory (a link to a directory too) whose name does not start with a dot, sorted. A missing docs folder has none. */
 export function folderNames(docsAbs: string): string[] {
@@ -50,20 +50,6 @@ export const readForWrite = (path: string): string | null => {
   if (!Buffer.from(text, 'utf8').equals(raw)) throw new BurhanError(`${path} is not valid UTF-8: nothing was written (fix the file, then run the command again)`);
   return text;
 };
-
-/** The sub-unit numbers a review heading names: `Sub-unit 3`, a group `Sub-units 1–3` or `Sub-units 5, 7` (the form of kit/templates/review.md). */
-export function reviewHeadingUnits(line: string): number[] {
-  const m = /^#{2,4}[ \t].*?Sub-units?[ \t]+(\d[\d,\s–-]{0,200})/.exec(line);
-  if (!m) return [];
-  const out: number[] = [];
-  for (const tok of m[1]!.split(',')) {
-    const t = tok.trim().replace(/[\s–-]+$/, '');
-    const r = /^(\d+)\s*[–-]\s*(\d+)$/.exec(t);
-    if (r) { const a = Number(r[1]); const b = Number(r[2]); for (let n = a; n <= b && n - a < 1000; n++) out.push(n); }
-    else if (/^\d+$/.test(t)) out.push(Number(t));
-  }
-  return out;
-}
 
 /** Does the review file have a heading for this sub-unit (its own, or a review group that names it)? */
 export const hasReviewSection = (review: string | null, n: number): boolean =>

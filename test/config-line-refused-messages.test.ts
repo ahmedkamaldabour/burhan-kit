@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cli, planFile, read, write } from './item-fixture.js';
-import { reviewsDecided } from './findings-fixture.js';
+import { finishable } from './findings-fixture.js';
 import { ledgerFor, recordProject, verifyRun } from './record-fixture.js';
 
 const saved = { state: process.env.XDG_STATE_HOME, ev: process.env.WF_EVIDENCE_DIR };
@@ -12,11 +12,7 @@ afterEach(() => {
   if (saved.ev === undefined) delete process.env.WF_EVIDENCE_DIR; else process.env.WF_EVIDENCE_DIR = saved.ev;
 });
 
-const complete = async (dir: string): Promise<void> => {
-  write(planFile(dir), read(planFile(dir))
-  .replace(/^- \*\*Overall status:\*\* .*$/m, '- **Overall status:** In progress').replace(/· ⬜ Draft$/gm, '· ✅ Reviewed').replace(/- \[ \]/g, '- [x]'));
-  await reviewsDecided(dir);
-};
+const complete = async (dir: string): Promise<void> => { await finishable(dir); }; // every box ticked on its record (036)
 const team = (dir: string, text: string): void => writeFileSync(join(dir, '.burhan', 'workflow.config'), text);
 const local = (dir: string, text: string): void => writeFileSync(join(dir, '.burhan', 'local', 'workflow.config'), text);
 const fullLine = async (dir: string): Promise<string> => (await cli(dir, ['guide', 'foo'])).out.split('\n').find((l) => l.startsWith('full run:')) ?? '(no full run line)';

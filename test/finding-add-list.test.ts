@@ -16,7 +16,9 @@ test('finding add writes a Findings table under the sub-unit section and numbers
   const text = read(reviewFile(dir));
   assert.match(text, /## Sub-unit 1 — review\n[\s\S]*### Findings\n\n\| # \| Severity \| Finding \(file:line\) \| Decision \| Pointer or reason \| Decided by \|\n\|---[^\n]*\n\| 1 \| Minor \| src\/a\.ts:3 a helper repeats a check \|  \|  \|  \|\n\| 2 \| Important \| src\/b\.ts:9 a \\\| pipe \|  \|  \|  \|\n\n## Sub-unit 2 — review/);
   assert.match(text, /## Sub-unit 2 — review\n[\s\S]*\| 3 \| Critical \| src\/c\.ts:1 c \|/);
-  assert.equal((await cli(dir, ['item', 'check', 'foo'])).code, 0);
+  const check = await cli(dir, ['item', 'check', 'foo']);
+  assert.equal(check.code, 1, check.out); // 036 AC-01: item check is not ok while a finding has no decision
+  assert.deepEqual(check.out.split('\n').filter((l) => /^ {2}[a-z-]+:/.test(l)).map((l) => /^ {2}([a-z-]+): line \d+: finding #(\d+)/.exec(l)?.slice(1).join(' ')), ['finding-undecided 1', 'finding-undecided 2', 'finding-undecided 3']);
 });
 
 test('finding add --none writes the line "No findings."; it is refused beside findings, and a later row replaces the line (AC-01)', async () => {
@@ -69,7 +71,10 @@ test('finding add writes into the latest QC report, or the round it names, and t
   await addQc(dir, 'PASS', 2);
   assert.match((await addFinding(dir, 'qc', 'Minor', 'src/c.ts:3 z')).out, /#3 Minor recorded under QC round 2 in reviews\/foo-qc-r2\.md/);
   assert.match((await addFinding(dir, 'qc:1', 'Minor', 'src/d.ts:4 w')).out, /#4 Minor recorded under QC in reviews\/foo-qc\.md/);
-  assert.equal((await cli(dir, ['item', 'check', 'foo'])).code, 0);
+  const check = await cli(dir, ['item', 'check', 'foo']);
+  assert.equal(check.code, 1, check.out); // the four rows have no decision yet, and nothing else is wrong
+  assert.equal((check.out.match(/^ {2}finding-undecided: /gm) ?? []).length, 4);
+  assert.doesNotMatch(check.out, /finding-row|finding-part-missing|section-record/);
 });
 
 test('finding list shows the owner view: counts, most serious first, one line per finding, the commands once, no accepted for a Critical (AC-01, AC-02)', async () => {
@@ -170,4 +175,20 @@ test('finding add does not reuse the number of a malformed row (QC Minor 1)', as
   assert.equal(r.code, 0, r.err);
   assert.match(r.out, /#6 Minor recorded/);
   assert.doesNotMatch((await cli(dir, ['finding', 'list', 'foo'])).out, /used twice/);
+});
+
+test('finding add refuses a comment mark or a fence marker anywhere, code spans included, asks for words and writes nothing; the mark in words is written and item check reads it (Deviations rows 57-60)', async () => {
+  const dir = await withReviews([1]);
+  const before = read(reviewFile(dir));
+  // Changed from row 57: the last two texts (marks in code spans) were written; now they are refused.
+  for (const text of ['src/a.ts:1 a <!-- hidden', 'src/a.ts:1 a --> b', 'src/a.ts:1 a ``` b', 'src/a.ts:1 a ~~~ b', 'src/a.ts:1 `x` <!-- y', 'src/a.ts:1 an unclosed `` ``` `', 'src/a.ts:1 the mark `<!--` quoted', 'src/a.ts:1 the fence `` ``` `` quoted']) {
+    const r = await addFinding(dir, 'review:1', 'Minor', text);
+    assert.equal(r.code, 2, text);
+    assert.match(r.err, /--text holds (an HTML comment (opener|closer)|a (backtick|tilde) fence): it can hide what follows it in the rendered file; write the mark in words \(for example 'an HTML comment opener'\); nothing was written/, text);
+  }
+  assert.equal(read(reviewFile(dir)), before);
+  const ok = await addFinding(dir, 'review:1', 'Minor', 'src/a.ts:1 an HTML comment opener and a backtick fence, written in words');
+  assert.equal(ok.code, 0, ok.err);
+  const check = await cli(dir, ['item', 'check', 'foo']);
+  assert.doesNotMatch(check.out, /not allowed in the findings part/);
 });

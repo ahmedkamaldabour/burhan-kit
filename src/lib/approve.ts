@@ -6,6 +6,7 @@ import { BurhanError } from './errors.js';
 import { putFile, realTarget } from './fs-safe.js';
 import { gateOf, gateOpen, gateSentence, readItemFindings } from './findings.js';
 import { openMaterial, tickMatching } from './gate-tick.js';
+import { problemsSentence, stepProblems } from './item-check.js';
 import { placeholderReport } from './placeholders.js';
 import { fenced, itemFolder, overallStatus, planPath, planRoute, readOr, routeNeeds, RUNGS, setFieldLine, units, withRung, readForWrite } from './item-files.js';
 import { assertInside, oneLine, today } from './item-io.js';
@@ -102,6 +103,9 @@ export function approve(target: string, what: string | undefined, slug: string |
       const faults = [...checkText('plan', plan), ...checkText('build-spec', spec), ...crossCheck({ story, plan, spec })];
       if (faults.length > 0) throw new BurhanError(`the plan and its build spec break the checks: ${faults.map((f) => f.code).join(', ')} (burhan item check ${s})`);
     }
+    // The rest of the folder, read as every step reads it: a story or a checklist that does not agree with what was done is not approved over.
+    const problems = stepProblems(target, s, 'build', o.docs);
+    if (problems.length > 0) throw new BurhanError(`cannot approve the plan: ${problemsSentence(s, problems)}`);
     const lines = plan.split('\n');
     for (const u of units(plan)) if (u.rung === 0) lines[u.line] = withRung(lines[u.line]!, 1);
     const approvedText = tickMatching(setFieldLine(lines.join('\n'), 'Overall status', 'Approved') ?? plan, /^Plan approved/i);
@@ -122,10 +126,14 @@ export function approve(target: string, what: string | undefined, slug: string |
   const faults = checkText('qc', qc);
   if (faults.length > 0) throw new BurhanError(`the QC report has a fault: ${faults[0]!.code}`);
   if (qcVerdict(qc) !== 'PASS') throw new BurhanError('the QC verdict is not PASS: a failed QC is not accepted');
-  // The findings of every QC report (the rounds too) have the owner's decision first. `item finish` cannot ask for them: the QC comes after it.
+  // Every finding of the item has the owner's decision first: those of every QC report (the rounds too), and those of the reviews, a section a re-review replaced included.
+  // Then the whole folder as item check reads it: a ticked box without its record, a pointer that does not hold, a proof that is no longer the code's.
   if (plan !== null) {
-    const gate = gateOf(readItemFindings(dir, s), 'qc');
-    if (gateOpen(gate) > 0) throw new BurhanError(`cannot accept the QC: ${gateSentence(s, gate)}`);
+    const read = readItemFindings(dir, s);
+    const gates = [gateOf(read, 'qc'), gateOf(read, 'review', units(plan).filter((u) => u.rung === 4).map((u) => u.n))].filter((g) => gateOpen(g) > 0);
+    if (gates.length > 0) throw new BurhanError(`cannot accept the QC: ${gates.map((g) => gateSentence(s, g)).join('; ')}`);
+    const problems = stepProblems(target, s, 'all', o.docs, ['finding-undecided', 'finding-part-missing', 'review-section-missing']);
+    if (problems.length > 0) throw new BurhanError(`cannot accept the QC: ${problemsSentence(s, problems)}`);
   }
   const accepted = `${by} · ${date}`;
   const updated = setFieldLine(qc, 'Accepted by', accepted) ?? insertAfter(qc, /\*\*Verdict:\*\*/, `- **Accepted by:** ${accepted}`);

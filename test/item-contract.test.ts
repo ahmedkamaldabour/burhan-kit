@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CONTRACT_VERSION, checkText, crossCheck, hasContractMarker, kindOf } from '../src/hooks/core/item-contract.mjs';
-import { routeNeeds, setFieldLine } from '../src/hooks/core/item-model.mjs';
+import { gatesFor, routeNeeds, setFieldLine } from '../src/hooks/core/item-model.mjs';
 import { checkItem } from '../src/lib/item-check.js';
 import { runCli } from '../src/main.js';
 import { capture, tmpDir } from './helpers.js';
@@ -29,7 +29,7 @@ function plan(o: { route?: string; overall?: string; drop?: string[]; unit?: str
     'Out-of-scope changes': '## 13. Out-of-scope changes\n',
   };
   for (const d of o.drop ?? []) delete sections[d];
-  return `# T — Implementation Plan\n- **Route:** ${o.route ?? 'feature / architectural'}\n- **Overall status:** ${o.overall ?? 'In progress'}\n- **Contract:** ${CONTRACT_VERSION}\n\n${Object.values(sections).join('\n')}`;
+  return `# T — Implementation Plan\n- **Route:** ${o.route ?? 'feature / architectural'}\n- **Overall status:** ${o.overall ?? 'In progress'}\n- **Contract:** ${CONTRACT_VERSION}\n- **Sub-units:** 1 — thing\n${Object.values(sections).join('\n')}`;
 }
 
 /** A build spec that satisfies the contract: `units` are the sub-unit numbers, `drop` removes parts as "N:Part", `noCode` takes out the code blocks. */
@@ -167,8 +167,11 @@ test('checkItem reads the item folder and labels a file without the marker as le
   assert.deepEqual(found.plan!.faults.map((f) => f.code), ['plan-overall-status-missing']);
 });
 
+/** A plan item check passes whole (036): every box its route needs, none ticked without its record (this item has no story to stand an approval on). */
+const checked = (): string => plan({ overall: 'Draft', boxes: `${gatesFor('feature / architectural')!.map((g) => `- [ ] ${g.split('<slug>').join('foo')}`).join('\n')}\n` });
+
 test('burhan item check: ok, a fault in a marked file fails, a fault in a legacy file only reports', async () => {
-  const good = project({ 'foo-implementation-plan.md': plan(), 'foo-build-spec.md': spec() });
+  const good = project({ 'foo-implementation-plan.md': checked(), 'foo-build-spec.md': spec() });
   let c = capture(good);
   assert.equal(await runCli(['item', 'check', 'foo'], c.io), 0);
   assert.match(c.o.out, /ok/);
@@ -242,7 +245,7 @@ test('checkItem skips a folder named like an item file and reports an unreadable
 test('burhan item check --docs reads another folder, and refuses one outside the project', async () => {
   const dir = project({});
   mkdirSync(join(dir, 'elsewhere', 'foo'), { recursive: true });
-  writeFileSync(join(dir, 'elsewhere', 'foo', 'foo-implementation-plan.md'), plan());
+  writeFileSync(join(dir, 'elsewhere', 'foo', 'foo-implementation-plan.md'), checked());
   writeFileSync(join(dir, 'elsewhere', 'foo', 'foo-build-spec.md'), spec());
   let c = capture(dir);
   assert.equal(await runCli(['item', 'check', 'foo', '--docs', 'elsewhere'], c.io), 0);

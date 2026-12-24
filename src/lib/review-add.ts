@@ -2,6 +2,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import type { Io } from '../main.js';
 import { performedOk } from '../hooks/core/item-contract.mjs';
+import { KNOWN_LABELS } from '../hooks/core/findings-read.mjs';
 import { BurhanError } from './errors.js';
 import { putFile, realTarget } from './fs-safe.js';
 import { itemFolder, readOr, units, readForWrite } from './item-files.js';
@@ -60,5 +61,7 @@ export function reviewAdd(target: string, slug: string | undefined, o: { kind?: 
   mkdirSync(dirname(file), { recursive: true });
   putFile(file, (had ?? create) + (had === null && o.kind === 'qc' ? '\n' : '') + append);
   io.stdout(`review add: wrote ${relative(target, file).split('\\').join('/')}\n`);
+  // The form the findings reader allows, said where the reviewer writes (036 QC r5 #60): a note the reader refuses holds up item finish and approve qc.
+  if (o.kind !== 'verification') io.stdout(`review add: notes after the findings go under a known label (${KNOWN_LABELS.join(', ')}), written **<label>:**; each note line starts with a letter, a digit, *, _, a backtick, (, ' or "\n`);
   return 0;
 }

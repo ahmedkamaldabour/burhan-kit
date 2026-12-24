@@ -11,7 +11,7 @@ import { judgeVerify, type VerifyRecord } from '../src/lib/verify.js';
 import { packageRoot } from '../src/lib/kit.js';
 import { tmpDir } from './helpers.js';
 import { planFile, projectWithItem, read, write } from './item-fixture.js';
-import { reviewsDecided } from './findings-fixture.js';
+import { finishable as readyToFinish } from './findings-fixture.js';
 
 // AC-05 to AC-07: the CLI reads a WF_*_REGEX the way the hooks read it, so no pattern can hang it and the two never disagree.
 
@@ -44,7 +44,7 @@ const REGEXP_ALLOWED: Record<string, string> = {
   'src/lib/autopilot.ts': 'escaped slug and story names',
   'src/lib/codex-trust.ts': 'a hex-length constant',
   'src/lib/finding.ts': 'escaped slug',
-  'src/lib/findings.ts': 'escaped slug and a heading depth',
+  'src/hooks/core/findings-read.mts': 'escaped slug and a heading depth',
   'src/lib/item-new.ts': 'escaped slug',
   'src/lib/items.ts': 'escaped field labels and slug',
   'src/lib/state-set.ts': 'escaped slug',
@@ -140,8 +140,7 @@ function run(dir: string, state: string, args: string[]): { code: number | null;
 }
 async function finishable(): Promise<string> {
   const dir = await projectWithItem();
-  write(planFile(dir), read(planFile(dir)).replace(/^- \*\*Overall status:\*\* .*$/m, '- **Overall status:** In progress').replace(/· ⬜ Draft$/gm, '· ✅ Reviewed').replace(/- \[ \]/g, '- [x]'));
-  await reviewsDecided(dir);
+  await readyToFinish(dir); // every box ticked on its record (036)
   return dir;
 }
 

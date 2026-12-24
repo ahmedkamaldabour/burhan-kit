@@ -11,7 +11,7 @@ import { ROUTER_HEAD, ROUTER_LINES, routerLineText } from '../hooks/core/prompt-
 import { sessionStartLines } from '../hooks/core/session-gates.mjs';
 import { skillLine, skillLineText } from '../hooks/core/skill-line.mjs';
 import { SKILLS } from '../hooks/core/skill-table.mjs';
-import { AUTOPILOT_START_REPORT, ownerDecisionReport, patchCodeFiles, patchLaneReport } from '../hooks/core/turn-audit.mjs';
+import { AUTOPILOT_START_REPORT, itemRecordsReport, ownerDecisionReport, patchCodeFiles, patchLaneReport } from '../hooks/core/turn-audit.mjs';
 import { reminderLine, undecided } from '../hooks/core/understanding.mjs';
 
 /** When a text is paid for, in the order they are printed. */
@@ -121,6 +121,11 @@ export function footprintScan(target: string, env: NodeJS.ProcessEnv = process.e
   add('turn end', 'OWNER DECISION report (one approval run with --by)', ownerDecisionReport([{ command: 'approve plan 001-example --by Owner', item: '001-example', by: 'Owner' }]));
   add('turn end', 'PATCH LANE report (two code files)', patchLaneReport([patchCodeFiles(['src/a.ts', 'src/b.ts'])]));
   add('turn end', 'AUTOPILOT START report', AUTOPILOT_START_REPORT);
+  add('turn end', 'ITEM RECORDS report (a turn that wrote into the item folder; three of its problems shown)', itemRecordsReport('001-example', [
+    'reviews/001-example-review.md:38 a second Findings heading in review Sub-unit 2 (the first is line 36): delete this heading, so one Findings heading holds every row',
+    'reviews/001-example-review.md:61 finding 1: the number is used twice in this item (also reviews/001-example-review.md:42); each finding has its own number: give this row…',
+    '001-example-implementation-plan.md:35 the box "Close-out in the state file" is ticked with no evidence after it: burhan gate tick 001-example "<gate>" --evidence "<what…',
+  ], 5));
 
   // Claude Code loads .claude/skills; Codex reads .burhan/skills: each skill is counted once, from the first folder that has it.
   const seen = new Set<string>();

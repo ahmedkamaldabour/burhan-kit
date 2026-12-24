@@ -8,6 +8,7 @@ import { putFile, realTarget } from './fs-safe.js';
 import { tickCloseOut } from './gate-tick.js';
 import { assertInside, isSlug, SLUG_RULE } from './item-io.js';
 import { ambiguous, itemFolder, planPath, readForWrite } from './item-files.js';
+import { problemsSentence, stepProblems } from './item-check.js';
 import { readItem } from './items.js';
 import { matchItem } from '../hooks/core/item-id.mjs';
 import { editStateFile } from './state-write.js';
@@ -250,6 +251,9 @@ export function stateClose(target: string, slug: string, o: { outcome?: string; 
   if (parseClosedLine(line) === null) throw new BurhanError('that would not be a closed line: --commit is 7 to 40 hex characters or "uncommitted", --folder is a path with no " · " and no space at either end');
   // The plan is read as text again after the closed line is written, to tick its Close-out box: refuse a plan that is not valid UTF-8 now, before anything is written.
   if (TICKS_CLOSE_OUT.includes(o.outcome)) readForWrite(planPath(dir, id));
+  // The item's files are read as every step reads them: an item closed as done has nothing left open; a paused or superseded one only what refuses every step.
+  const problems = stepProblems(project, id, TICKS_CLOSE_OUT.includes(o.outcome) ? 'all' : 'build', o.docs);
+  if (problems.length > 0) throw new BurhanError(`cannot close ${id}: ${problemsSentence(id, problems)}`);
   editStateFile(statePath, (text) => closeBlock(text, headingFor(text, id, stateRel), line), { label: stateRel });
   io.stdout(`state close: ${id} is now one line in ${stateRel}\n  ${line}\n  plan: ${tickPlanBox(project, dir, id, o.outcome)}\n`);
   return 0;

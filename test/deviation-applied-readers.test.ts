@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cli, planFile, projectWithItem, read, setPlanStatus, write } from './item-fixture.js';
-import { addFinding, OWNER, reviewFile, reviewsDecided, withReviews } from './findings-fixture.js';
+import { addFinding, OWNER, reviewFile, finishable, withReviews } from './findings-fixture.js';
 
 const WHY = 'the spec counted six tests and the file has seven';
 const apply = (dir: string, what = 'a count in the spec') => cli(dir, ['deviation', 'add', 'foo', '--unit', '1', '--what', what, '--where', 'spec:12', '--output', 'tests 7', '--apply', WHY]);
@@ -17,9 +17,7 @@ async function building(): Promise<string> {
 
 /** The plan where `item finish` can pass: In progress, every sub-unit Reviewed, every gate ticked (the proof is stated with --evidence). */
 async function readyToFinish(dir: string): Promise<void> {
-  setPlanStatus(dir, 'In progress');
-  write(planFile(dir), read(planFile(dir)).replace(/· 🟡 Approved$/gm, '· ✅ Reviewed').replace(/- \[ \]/g, '- [x]'));
-  await reviewsDecided(dir);
+  await finishable(dir); // In progress, every sub-unit Reviewed, every box ticked on its record (036)
 }
 
 test('guide lists the rows the agent applied without asking, with where and why, and nothing when there are none (AC-17)', async () => {

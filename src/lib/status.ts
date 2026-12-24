@@ -5,7 +5,7 @@ import { readProjectConfig } from './config.js';
 import { BurhanError } from './errors.js';
 import { putFile, realTarget } from './fs-safe.js';
 import { assertInside } from './item-io.js';
-import { GENERATED_MARK, listItems, renderIndex } from './items.js';
+import { GENERATED_MARK, listItems, renderIndex, type Item } from './items.js';
 
 /** Where the work items live: --docs, else WF_DOCS_DIR (team + local config), else .burhan/work.
  *  Relative paths are taken from the project; the result must stay inside it. */
@@ -21,12 +21,14 @@ export function docsLocation(target: string, override?: string): { rel: string; 
   return { rel: relative(target, abs).split(sep).join('/') || '.', abs };
 }
 
-export function status(o: { target: string; write: boolean; force: boolean; docs?: string }, io: Io): number {
+/** `after` gets the items as read, once the index is printed or written (the CLI names there the open items whose files hold a problem: src/lib/item-check.ts · openProblemLines). */
+export function status(o: { target: string; write: boolean; force: boolean; docs?: string; after?: (items: Item[], docsAbs: string) => void }, io: Io): number {
   const target = realTarget(o.target);
   const { rel: docsRel, abs: docs } = docsLocation(target, o.docs);
   if (!existsSync(docs)) { io.stdout(`no work items under ${docsRel}/\n`); return 0; }
-  const text = renderIndex(listItems(docs, target));
-  if (!o.write) { io.stdout(text); return 0; }
+  const items = listItems(docs, target);
+  const text = renderIndex(items);
+  if (!o.write) { io.stdout(text); o.after?.(items, docs); return 0; }
   const dest = join(docs, 'README.md');
   // The docs folder is inside the project, but README.md (or its backup) may be a link that leaves it: refuse before anything is read through it or written.
   assertInside(target, dest);
@@ -38,5 +40,6 @@ export function status(o: { target: string; write: boolean; force: boolean; docs
   }
   putFile(dest, text);
   io.stdout(`  index → ${docsRel}/README.md\n`);
+  o.after?.(items, docs);
   return 0;
 }

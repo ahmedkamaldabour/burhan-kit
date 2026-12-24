@@ -95,6 +95,12 @@ test('gate A: the only evidence run has no recorded result → a result-unknown 
 test('gate A: one evidence command passed, another has no result → no warning (something proved it)', async () => {
   assert.doesNotMatch(await turnEnd(['npm test', 'npm test --silent'], [edit, cmdStep(2, 'npm test', 'unknown'), cmdStep(3, 'npm test --silent', 'ok')]), /VERIFICATION GATE/u);
 });
+test('gate A: a piped test run is no proof — its exit is the last command\'s, so the completion claim gets the result-unknown warning (036 review #25; AC-12)', async () => {
+  const out = await turnEnd(['npm test | tail -5'], [edit, { seq: 2, kind: 'cmd', cmd: 'npm test | tail -5', status: 'ok', exit: '0' }]);
+  assert.match(out, /VERIFICATION GATE/u);
+  assert.match(out, /piped/u);
+  assert.doesNotMatch(await turnEnd(['npm test'], [edit, { seq: 2, kind: 'cmd', cmd: 'npm test', status: 'ok', exit: '0' }]), /VERIFICATION GATE/u);
+});
 test('gate A: a failed run keeps its own warning, not the unknown one', async () => {
   const out = await turnEnd(['npm test'], [edit, cmdStep(2, 'npm test', 'failed')]);
   assert.match(out, /failed/u);

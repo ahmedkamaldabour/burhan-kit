@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { storyIsApproved } from '../src/hooks/core/item-contract.mjs';
 import { cli, planFile, read, setPlanStatus, storyFile, write } from './item-fixture.js';
 import { addItem, AT_TERMINAL, editRun, git, gitProject, OWNER, passQc, realCommit, runDirOf, startRun } from './autopilot-fixture.js';
-import { addFinding, BY, qcFile, reviewFile } from './findings-fixture.js';
+import { addFinding, BY, qcFile, reviewFile, RECORD } from './findings-fixture.js';
 import { readRun } from '../src/hooks/core/autopilot-run.mjs';
 import { approvalLine, logBefore } from '../src/lib/autopilot-under.js';
 import { realTarget } from '../src/lib/fs-safe.js';
@@ -75,12 +75,12 @@ test('approve plan under a run needs the approved story as ever, moves the plan 
 test('approve qc under a run is refused for a QC that is not a PASS or has findings undecided, as ever, and accepts a PASS (AC-03, AC-12)', async () => {
   const dir = await running('foo', true);
   assert.equal((await cli(dir, ['approve', 'qc', 'foo', '--under', UNDER])).code, 2); // no report
-  await cli(dir, ['review', 'add', 'foo', '--kind', 'qc', '--by', BY, '--verdict', 'FAIL — 1 issue']);
+  await cli(dir, ['review', 'add', 'foo', '--kind', 'qc', '--by', BY, '--verdict', 'FAIL — 1 issue', '--text', RECORD]);
   const fail = await cli(dir, ['approve', 'qc', 'foo', '--under', UNDER]);
   assert.equal(fail.code, 2);
   assert.match(fail.err, /verdict is not PASS/);
   await cli(dir, ['finding', 'add', 'foo', '--in', 'qc:1', '--none']);
-  await cli(dir, ['review', 'add', 'foo', '--kind', 'qc', '--by', BY, '--verdict', 'PASS', '--round', '2']);
+  await cli(dir, ['review', 'add', 'foo', '--kind', 'qc', '--by', BY, '--verdict', 'PASS', '--round', '2', '--text', RECORD]);
   await addFinding(dir, 'qc:2', 'Minor', 'a small thing in src/a.ts:9');
   const open = await cli(dir, ['approve', 'qc', 'foo', '--under', UNDER]);
   assert.equal(open.code, 2);

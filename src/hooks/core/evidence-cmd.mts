@@ -103,3 +103,21 @@ export function evidenceMatches(pattern: Tester, cmd: string): boolean {
   try { parts = commandsOf(cmd); } catch { return pattern.test(cmd); }
   return parts.some((part) => pattern.test(part));
 }
+
+/** True when the command line holds a pipeline: a `|` outside quotes that is not `||`. A shell reports the
+ *  last command's status for a pipeline, so the exit the ledger recorded can hide a failing first command.
+ *  Heuristic, like the hooks' shell-write reader: a heredoc body is data, so scanning stops at its first line break. */
+export function isPiped(cmd: string): boolean {
+  let quote = '';
+  let heredoc = false;
+  for (let i = 0; i < cmd.length; i++) {
+    const c = cmd[i]!;
+    if (quote) { if (c === '\\' && quote === '"') i++; else if (c === quote) quote = ''; continue; }
+    if (c === '\\') { i++; continue; }
+    if (c === '"' || c === "'" || c === '`') { quote = c; continue; }
+    if (c === '\n') { if (heredoc) return false; continue; }
+    if (c === '<' && cmd[i + 1] === '<') { if (cmd[i + 2] === '<') i += 2; else { heredoc = true; i++; } continue; } // `<<<` is a here-string, `<<` a heredoc
+    if (c === '|') { if (cmd[i + 1] === '|') { i++; continue; } return true; }
+  }
+  return false;
+}

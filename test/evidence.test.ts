@@ -182,7 +182,7 @@ test('burhan evidence marks a piped run in text and adds piped:true to --json; p
     const text = capture(p);
     assert.equal(await runCli(['evidence', p], text.io), 0);
     const rows = text.o.out.trim().split('\n');
-    assert.match(rows[1], /exit 0  ok  verify-it a \| head -30 {2}\(pipeline: exit is the last command's\)/);
+    assert.match(rows[1], /exit 0  unknown  verify-it a \| head -30 {2}\(pipeline: exit is the last command's\)/); // the hook records a piped run's result as unknown (036 AC-12)
     assert.doesNotMatch(rows[2], /pipeline/);
     assert.doesNotMatch(rows[0], /pipeline/);
     const json = capture(p);

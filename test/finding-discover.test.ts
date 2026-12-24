@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cli, planFile, projectWithItem, read, write } from './item-fixture.js';
-import { addFinding, BY, OWNER, reviewFile, withReviews } from './findings-fixture.js';
+import { addFinding, BY, OWNER, readyBoxes, RECORD, reviewFile, withReviews } from './findings-fixture.js';
 
 const today = (): string => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const discover = (dir: string, ...args: string[]) => cli(dir, ['finding', 'discover', 'foo', ...args]);
@@ -91,11 +91,11 @@ test('discover is the owner\'s: --by must be a person; with nothing open, or onl
 
 test('item finish keeps refusing until discover (or a decision per finding) has run, and then finishes (AC-06, AC-02)', async () => {
   const dir = await projectWithItem();
-  for (const n of [1, 2]) await cli(dir, ['review', 'add', 'foo', '--kind', 'review', '--unit', String(n), '--by', BY]);
+  for (const n of [1, 2]) await cli(dir, ['review', 'add', 'foo', '--kind', 'review', '--unit', String(n), '--by', BY, '--text', RECORD]);
   await addFinding(dir, 'review:1', 'Minor', 'src/a.ts:1 a');
   await addFinding(dir, 'review:1', 'Important', 'src/b.ts:2 b');
   await cli(dir, ['finding', 'add', 'foo', '--in', 'review:2', '--none']);
-  write(planFile(dir), read(planFile(dir)).replace(/^- \*\*Overall status:\*\* .*$/m, '- **Overall status:** In progress').replace(/· ⬜ Draft$/gm, '· ✅ Reviewed').replace(/- \[ \]/g, '- [x]'));
+  await readyBoxes(dir); // every box ticked on its record (036)
   const finish = () => cli(dir, ['item', 'finish', 'foo', '--evidence', 'ran the proof by hand']);
   assert.equal((await finish()).code, 2);
   assert.equal((await discover(dir, '--by', OWNER)).code, 0);
